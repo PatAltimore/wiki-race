@@ -42,24 +42,27 @@ export function drawCard(d: ShareData): HTMLCanvasElement {
   c.width = W;
   c.height = H;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#14213d";
+  g.fillStyle = "#ffffff";
   g.fillRect(0, 0, W, H);
-  g.fillStyle = "#fca311";
-  g.fillRect(0, 0, W, 16);
+  g.strokeStyle = "#a7d7f9";
+  g.lineWidth = 8;
+  g.strokeRect(4, 4, W - 8, H - 8);
+  g.fillStyle = "#eaf3ff";
+  g.fillRect(8, 8, W - 16, 290);
 
-  g.fillStyle = "#f5f5f0";
-  g.font = "bold 96px system-ui, sans-serif";
+  g.fillStyle = "#000000";
+  g.font = "96px Georgia, serif";
   g.fillText(d.heading, 64, 150);
-  g.fillStyle = "#9aa5bd";
+  g.fillStyle = "#54595d";
   g.font = "48px system-ui, sans-serif";
   g.fillText(d.subtitle, 64, 230);
 
   d.lines.forEach((l, i) => {
     const y = 300 + i * rowH;
-    g.fillStyle = "#f5f5f0";
+    g.fillStyle = "#202122";
     g.font = "bold 56px system-ui, sans-serif";
     g.fillText(l.name.slice(0, 18), 64, y + 60);
-    g.fillStyle = "#fca311";
+    g.fillStyle = "#3366cc";
     g.textAlign = "right";
     g.fillText(String(l.total), W - 64, y + 60);
     g.textAlign = "left";
@@ -73,8 +76,8 @@ export function drawCard(d: ShareData): HTMLCanvasElement {
     });
   });
 
-  g.fillStyle = "#9aa5bd";
+  g.fillStyle = "#54595d";
   g.font = "36px system-ui, sans-serif";
-  g.fillText("Wikipedia image race", 64, H - 36);
+  g.fillText("Wiki Race · wikipedia image game", 64, H - 36);
   return c;
 }

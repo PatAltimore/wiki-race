@@ -4,15 +4,32 @@ export function renderHome(root: HTMLElement): void {
   root.innerHTML = `
     <main class="screen home">
       <h1>Wiki Race</h1>
-      <p class="tagline">Find the picture that belongs to the Wikipedia article. Fast.</p>
-      <nav class="menu">
-        <a class="btn primary" href="#/play">Play</a>
-        <a class="btn" href="#/live">Live race</a>
-        <a class="btn" href="#/challenge">Challenge a friend</a>
-        <a class="btn" href="#/inbox">Inbox, friends &amp; stats</a>
-        <a class="btn ghost" href="#/about">About</a>
-        <button class="btn ghost" id="sound" type="button"></button>
-      </nav>
+      <div class="welcome">
+        Welcome to <b>Wiki Race</b>, the free image game that anyone can play.
+        <small>Find the picture that belongs to the Wikipedia article. Fast.</small>
+      </div>
+      <section class="mp-box">
+        <h2>Play</h2>
+        <div class="mp-body">
+          <a class="btn primary" href="#/play">Play</a>
+          <a class="btn" href="#/live">Live race</a>
+        </div>
+      </section>
+      <section class="mp-box blue">
+        <h2>With friends</h2>
+        <div class="mp-body">
+          <a class="btn" href="#/challenge">Challenge a friend</a>
+          <a class="btn" href="#/inbox">Inbox, friends &amp; stats</a>
+        </div>
+      </section>
+      <section class="mp-box gray">
+        <h2>More</h2>
+        <div class="mp-body">
+          <a class="btn" href="#/about">About</a>
+          <button class="btn" id="sound" type="button"></button>
+        </div>
+      </section>
+      <p class="footer">Text and images come from Wikipedia and Wikimedia Commons. Not affiliated with the Wikimedia Foundation.</p>
     </main>
   `;
   const sound = root.querySelector<HTMLButtonElement>("#sound")!;
