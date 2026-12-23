@@ -1,0 +1,90 @@
+/** Messages between the browser and the live room server (JSON over WebSocket). */
+
+export const MAX_PLAYERS = 6;
+export const MIN_PLAYERS = 2;
+
+export interface PlayerInfo {
+  id: string;
+  nickname: string;
+  connected: boolean;
+  host: boolean;
+  total: number;
+}
+
+export type ClientMsg =
+  | { t: "hello"; playerId: string; nickname: string; create?: boolean }
+  | { t: "start"; theme: string }
+  | { t: "ready" }
+  | { t: "tap"; index: number }
+  | { t: "again" };
+
+export interface ProgressEntry {
+  id: string;
+  wrong: number;
+  /** Time you needed (ms, penalties included), or null while still searching. */
+  foundMs: number | null;
+  /** Ran out of time. */
+  out: boolean;
+}
+
+export interface RoundPlayerResult {
+  id: string;
+  found: boolean;
+  timeMs: number;
+  points: number;
+}
+
+export type ErrorCode =
+  | "not_found"
+  | "code_taken"
+  | "full"
+  | "in_progress"
+  | "not_host"
+  | "too_few"
+  | "bad_theme"
+  | "build_failed"
+  | "bad_message";
+
+/** What the server knows how to say. Every message is also stamped with `now` (server ms). */
+export type ServerMsg =
+  | { t: "welcome"; you: string; code: string }
+  | { t: "lobby"; players: PlayerInfo[] }
+  | { t: "building"; theme: string }
+  | {
+      t: "prepare";
+      index: number;
+      total: number;
+      target: { title: string; description: string };
+      /** Thumbnail URLs only: the server never says which one is the target until the round ends. */
+      feed: string[];
+      limitMs: number;
+    }
+  | { t: "go"; index: number; startAt: number; limitMs: number }
+  | { t: "progress"; index: number; players: ProgressEntry[] }
+  | { t: "tapped"; index: number; card: number; correct: boolean; penaltyMs: number; foundMs: number | null }
+  | {
+      t: "round_end";
+      index: number;
+      total: number;
+      targetIndex: number;
+      target: { title: string; description: string };
+      feed: { title: string; fileName: string }[];
+      results: RoundPlayerResult[];
+      players: PlayerInfo[];
+      nextInMs: number;
+    }
+  | { t: "final"; players: PlayerInfo[] }
+  | { t: "error"; code: ErrorCode; message: string };
+
+export type Wire = ServerMsg & { now: number };
+
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export function generateRoomCode(random: () => number = Math.random): string {
+  let s = "";
+  for (let i = 0; i < 6; i++) s += CODE_ALPHABET[Math.floor(random() * CODE_ALPHABET.length)];
+  return s;
+}
+export function normalizeRoomCode(input: string): string | null {
+  const c = input.trim().toUpperCase();
+  return new RegExp(`^[${CODE_ALPHABET}]{6}$`).test(c) ? c : null;
+}

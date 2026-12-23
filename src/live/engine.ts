@@ -1,0 +1,385 @@
+import { ROUND_LIMIT_MS, WRONG_PENALTY_MS, scoreForTime } from "../game/scoring";
+import type { Match } from "../game/match";
+import {
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  type ClientMsg,
+  type ErrorCode,
+  type PlayerInfo,
+  type ProgressEntry,
+  type ServerMsg,
+  type Wire,
+} from "./protocol";
+
+/** Pause after "prepare" so every client can start from the same moment. */
+export const GO_DELAY_MS = 600;
+/** Start anyway if someone's images are slow to load. */
+export const PREPARE_TIMEOUT_MS = 8000;
+/** Scoreboard time between rounds. */
+export const BETWEEN_MS = 7000;
+
+export interface EngineDeps {
+  now(): number;
+  /** Schedule fn; the returned function cancels it. */
+  setTimer(fn: () => void, ms: number): () => void;
+  send(playerId: string, msg: Wire): void;
+  build(theme: string): Promise<Match>;
+  themes: readonly string[];
+}
+
+interface Player {
+  id: string;
+  nickname: string;
+  connected: boolean;
+  total: number;
+  wrong: number;
+  penaltyMs: number;
+  foundMs: number | null;
+  out: boolean;
+  tapped: Set<number>;
+}
+
+type Phase = "lobby" | "building" | "prepare" | "running" | "between" | "final";
+
+export interface EngineError {
+  code: ErrorCode;
+  message: string;
+}
+
+const cleanName = (s: unknown): string =>
+  (typeof s === "string" ? s : "").replace(/\s+/g, " ").trim().slice(0, 20) || "Player";
+
+/**
+ * One live room. The server is the only place that knows which image is the target:
+ * clients get thumbnails and a title, tap an index, and are told right or wrong.
+ * All times are measured with deps.now() on the server.
+ */
+export class RoomEngine {
+  private players = new Map<string, Player>();
+  private hostId: string | null = null;
+  private phase: Phase = "lobby";
+  private theme = "";
+  private match: Match | null = null;
+  private index = 0;
+  private ready = new Set<string>();
+  private goAt = 0;
+  private nextAt = 0;
+  private cancelTimers: (() => void)[] = [];
+  private lastPrepare: Extract<ServerMsg, { t: "prepare" }> | null = null;
+  private lastGo: Extract<ServerMsg, { t: "go" }> | null = null;
+  private lastRoundEnd: Extract<ServerMsg, { t: "round_end" }> | null = null;
+  private disposed = false;
+
+  constructor(private deps: EngineDeps, private code: string) {}
+
+  get initialized(): boolean {
+    return this.hostId !== null;
+  }
+
+  // ---- connections ----
+
+  /** Register a connection. Returns an error (the caller should reject it) or null. */
+  connect(id: string, nickname: string, create: boolean): EngineError | null {
+    const existing = this.players.get(id);
+    if (!this.initialized) {
+      if (!create) return { code: "not_found", message: "No room with that code." };
+      this.hostId = id;
+    } else if (create && !existing) {
+      return { code: "code_taken", message: "That room code is taken." };
+    }
+
+    if (existing) {
+      existing.connected = true;
+    } else {
+      if (this.phase !== "lobby" && this.phase !== "final") {
+        return { code: "in_progress", message: "That race has already started." };
+      }
+      if (this.players.size >= MAX_PLAYERS) return { code: "full", message: "The room is full." };
+      this.players.set(id, this.newPlayer(id, cleanName(nickname)));
+    }
+    this.out(id, { t: "welcome", you: id, code: this.code });
+    if (this.phase === "lobby" || this.phase === "final") this.broadcastLobbyOrFinal();
+    else this.sync(id);
+    return null;
+  }
+
+  disconnect(id: string): void {
+    const p = this.players.get(id);
+    if (!p || this.disposed) return;
+    p.connected = false;
+    if (this.phase === "lobby" || this.phase === "final") this.players.delete(id);
+    if (this.hostId === id) this.hostId = this.firstConnected() ?? id;
+    if (this.phase === "lobby" || this.phase === "final") {
+      if (this.connectedIds().length) this.broadcastLobbyOrFinal();
+    } else if (this.phase === "prepare") this.maybeGo();
+    else if (this.phase === "running") this.maybeEndRound();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.clearTimers();
+  }
+
+  // ---- messages from clients ----
+
+  handle(id: string, msg: ClientMsg): void {
+    if (this.disposed || !this.players.has(id)) return;
+    switch (msg.t) {
+      case "start":
+        return this.onStart(id, msg.theme);
+      case "ready":
+        if (this.phase === "prepare") {
+          this.ready.add(id);
+          this.maybeGo();
+        }
+        return;
+      case "tap":
+        return this.onTap(id, msg.index);
+      case "again":
+        return this.onAgain(id);
+      default:
+        return this.fail(id, "bad_message", "Unknown message.");
+    }
+  }
+
+  // ---- lobby ----
+
+  private onStart(id: string, theme: string): void {
+    if (id !== this.hostId) return this.fail(id, "not_host", "Only the host can start.");
+    if (this.phase !== "lobby") return;
+    if (!this.deps.themes.includes(theme)) return this.fail(id, "bad_theme", "Unknown theme.");
+    if (this.connectedIds().length < MIN_PLAYERS) {
+      return this.fail(id, "too_few", `Need at least ${MIN_PLAYERS} players.`);
+    }
+    this.theme = theme;
+    this.phase = "building";
+    this.broadcast({ t: "building", theme });
+    this.deps
+      .build(theme)
+      .then((match) => {
+        if (this.disposed || this.phase !== "building") return;
+        this.match = match;
+        for (const p of this.players.values()) p.total = 0;
+        this.startRound(0);
+      })
+      .catch((err) => {
+        if (this.disposed) return;
+        this.phase = "lobby";
+        this.broadcastLobbyOrFinal();
+        const message = `Couldn't build the match: ${err instanceof Error ? err.message : String(err)}`;
+        this.out(this.hostId!, { t: "error", code: "build_failed", message });
+      });
+  }
+
+  private onAgain(id: string): void {
+    if (id !== this.hostId) return this.fail(id, "not_host", "Only the host can do that.");
+    if (this.phase !== "final") return;
+    for (const [pid, p] of this.players) if (!p.connected) this.players.delete(pid);
+    for (const p of this.players.values()) p.total = 0;
+    this.match = null;
+    this.phase = "lobby";
+    this.broadcastLobbyOrFinal();
+  }
+
+  // ---- rounds ----
+
+  private startRound(i: number): void {
+    const match = this.match!;
+    this.index = i;
+    this.phase = "prepare";
+    this.ready = new Set();
+    for (const p of this.players.values()) {
+      p.wrong = 0;
+      p.penaltyMs = 0;
+      p.foundMs = null;
+      p.out = false;
+      p.tapped = new Set();
+    }
+    const round = match.rounds[i];
+    this.lastPrepare = {
+      t: "prepare",
+      index: i,
+      total: match.rounds.length,
+      target: { title: round.target.title, description: round.target.description },
+      feed: round.feed.map((c) => c.thumbUrl),
+      limitMs: ROUND_LIMIT_MS,
+    };
+    this.lastGo = null;
+    this.broadcast(this.lastPrepare);
+    this.clearTimers();
+    this.cancelTimers.push(this.deps.setTimer(() => this.go(), PREPARE_TIMEOUT_MS));
+    this.maybeGo();
+  }
+
+  private maybeGo(): void {
+    if (this.phase !== "prepare") return;
+    const ids = this.connectedIds();
+    if (ids.every((id) => this.ready.has(id))) this.go();
+  }
+
+  private go(): void {
+    if (this.phase !== "prepare") return;
+    this.clearTimers();
+    this.phase = "running";
+    this.goAt = this.deps.now() + GO_DELAY_MS;
+    this.lastGo = { t: "go", index: this.index, startAt: this.goAt, limitMs: ROUND_LIMIT_MS };
+    this.broadcast(this.lastGo);
+    this.cancelTimers.push(this.deps.setTimer(() => this.endRound(), GO_DELAY_MS + ROUND_LIMIT_MS));
+    this.maybeEndRound(); // nobody connected, say
+  }
+
+  private onTap(id: string, card: unknown): void {
+    if (this.phase !== "running") return;
+    const p = this.players.get(id)!;
+    const round = this.match!.rounds[this.index];
+    if (!Number.isInteger(card) || (card as number) < 0 || (card as number) >= round.feed.length) return;
+    const idx = card as number;
+    const now = this.deps.now();
+    if (now < this.goAt || p.foundMs !== null || p.out || p.tapped.has(idx)) return;
+
+    const elapsed = now - this.goAt + p.penaltyMs;
+    if (elapsed >= ROUND_LIMIT_MS) {
+      p.out = true;
+      this.broadcastProgress();
+      this.maybeEndRound();
+      return;
+    }
+    p.tapped.add(idx);
+    if (idx === round.targetIndex) {
+      p.foundMs = elapsed;
+      this.out(id, { t: "tapped", index: this.index, card: idx, correct: true, penaltyMs: p.penaltyMs, foundMs: elapsed });
+    } else {
+      p.wrong++;
+      p.penaltyMs += WRONG_PENALTY_MS;
+      this.out(id, { t: "tapped", index: this.index, card: idx, correct: false, penaltyMs: p.penaltyMs, foundMs: null });
+    }
+    this.broadcastProgress();
+    this.maybeEndRound();
+  }
+
+  private maybeEndRound(): void {
+    if (this.phase !== "running") return;
+    const done = [...this.players.values()]
+      .filter((p) => p.connected)
+      .every((p) => p.foundMs !== null || p.out);
+    if (done) this.endRound();
+  }
+
+  private endRound(): void {
+    if (this.phase !== "running") return;
+    this.clearTimers();
+    const match = this.match!;
+    const round = match.rounds[this.index];
+    const results = [...this.players.values()].map((p) => {
+      const found = p.foundMs !== null;
+      const points = found ? scoreForTime(p.foundMs!) : 0;
+      p.total += points;
+      return { id: p.id, found, timeMs: p.foundMs ?? ROUND_LIMIT_MS, points };
+    });
+    this.phase = "between";
+    this.nextAt = this.deps.now() + BETWEEN_MS;
+    this.lastRoundEnd = {
+      t: "round_end",
+      index: this.index,
+      total: match.rounds.length,
+      targetIndex: round.targetIndex,
+      target: { title: round.target.title, description: round.target.description },
+      feed: round.feed.map((c) => ({ title: c.title, fileName: c.fileName })),
+      results,
+      players: this.infos(),
+      nextInMs: BETWEEN_MS,
+    };
+    this.broadcast(this.lastRoundEnd);
+    this.cancelTimers.push(
+      this.deps.setTimer(() => {
+        if (this.index + 1 < match.rounds.length) this.startRound(this.index + 1);
+        else this.finish();
+      }, BETWEEN_MS),
+    );
+  }
+
+  private finish(): void {
+    this.phase = "final";
+    this.broadcastLobbyOrFinal();
+  }
+
+  // ---- output ----
+
+  private sync(id: string): void {
+    switch (this.phase) {
+      case "building":
+        return this.out(id, { t: "building", theme: this.theme });
+      case "prepare":
+        if (this.lastPrepare) this.out(id, this.lastPrepare);
+        return;
+      case "running":
+        if (this.lastPrepare) this.out(id, this.lastPrepare);
+        if (this.lastGo) this.out(id, this.lastGo);
+        return this.out(id, { t: "progress", index: this.index, players: this.progress() });
+      case "between":
+        if (this.lastRoundEnd) {
+          this.out(id, { ...this.lastRoundEnd, players: this.infos(), nextInMs: Math.max(0, this.nextAt - this.deps.now()) });
+        }
+        return;
+      default:
+        return this.broadcastLobbyOrFinal();
+    }
+  }
+
+  private broadcastLobbyOrFinal(): void {
+    const players = this.infos();
+    this.broadcast(this.phase === "final" ? { t: "final", players } : { t: "lobby", players });
+  }
+
+  private broadcastProgress(): void {
+    this.broadcast({ t: "progress", index: this.index, players: this.progress() });
+  }
+
+  private progress(): ProgressEntry[] {
+    return [...this.players.values()].map((p) => ({
+      id: p.id,
+      wrong: p.wrong,
+      foundMs: p.foundMs,
+      out: p.out,
+    }));
+  }
+
+  private infos(): PlayerInfo[] {
+    return [...this.players.values()].map((p) => ({
+      id: p.id,
+      nickname: p.nickname,
+      connected: p.connected,
+      host: p.id === this.hostId,
+      total: p.total,
+    }));
+  }
+
+  private fail(id: string, code: ErrorCode, message: string): void {
+    this.out(id, { t: "error", code, message });
+  }
+
+  private out(id: string, msg: ServerMsg): void {
+    this.deps.send(id, { ...msg, now: this.deps.now() });
+  }
+
+  private broadcast(msg: ServerMsg): void {
+    for (const id of this.connectedIds()) this.out(id, msg);
+  }
+
+  private connectedIds(): string[] {
+    return [...this.players.values()].filter((p) => p.connected).map((p) => p.id);
+  }
+
+  private firstConnected(): string | undefined {
+    return this.connectedIds()[0];
+  }
+
+  private newPlayer(id: string, nickname: string): Player {
+    return { id, nickname, connected: true, total: 0, wrong: 0, penaltyMs: 0, foundMs: null, out: false, tapped: new Set() };
+  }
+
+  private clearTimers(): void {
+    for (const c of this.cancelTimers) c();
+    this.cancelTimers = [];
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "animals": {
+    "label": "Animals",
+    "categories": [
+      "Category:Mammals of Africa",
+      "Category:Birds of Europe",
+      "Category:Big cats",
+      "Category:Marine fish"
+    ]
+  },
+  "landmarks": {
+    "label": "Landmarks",
+    "categories": [
+      "Category:Castles in Germany",
+      "Category:Suspension bridges",
+      "Category:Pyramids",
+      "Category:Lighthouses in the United States",
+      "Category:Skyscrapers in Dubai"
+    ]
+  },
+  "food": {
+    "label": "Food",
+    "categories": [
+      "Category:Fruit",
+      "Category:Vegetables",
+      "Category:Desserts",
+      "Category:Breads",
+      "Category:Sandwiches",
+      "Category:Pasta"
+    ]
+  },
+  "space": {
+    "label": "Space",
+    "categories": [
+      "Category:Moons",
+      "Category:Spiral galaxies",
+      "Category:Nebulae",
+      "Category:Space probes"
+    ]
+  },
+  "art": {
+    "label": "Art",
+    "categories": [
+      "Category:Impressionist paintings",
+      "Category:Sculptures by Michelangelo",
+      "Category:Paintings in the Louvre",
+      "Category:Renaissance paintings"
+    ]
+  }
+}

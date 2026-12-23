@@ -1,0 +1,463 @@
+import { message, withNickname } from "./challenge";
+import { LiveClient } from "../live/client";
+import { isLiveConfigured, playerId } from "../live/config";
+import {
+  MIN_PLAYERS,
+  generateRoomCode,
+  normalizeRoomCode,
+  type PlayerInfo,
+  type ProgressEntry,
+  type Wire,
+} from "../live/protocol";
+import { THEME_IDS, themeLabel, type ThemeId } from "../wiki/api";
+import { correctFeedback, wrongFeedback } from "../feedback";
+
+const PRELOAD_COUNT = 8;
+let current: LiveClient | null = null;
+
+/** Called by the router on every navigation so a socket never outlives its screen. */
+export function leaveLive(): void {
+  current?.close();
+  current = null;
+}
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+};
+const secs = (ms: number) => (ms / 1000).toFixed(1);
+const roomLink = (code: string) => `${location.origin}${location.pathname}#/live/${code}`;
+
+// ---- entry: #/live ----
+
+export function renderLiveHome(root: HTMLElement): void {
+  if (!isLiveConfigured()) {
+    return message(
+      root,
+      "Live races aren't set up yet",
+      "The live server isn't configured. Deploy the worker and set VITE_LIVE_URL (see README).",
+    );
+  }
+  withNickname(root, (nick) => {
+    root.innerHTML = `
+      <main class="screen">
+        <h1>Live race</h1>
+        <p class="note">2–6 players race the same images at the same time.</p>
+        <button class="btn primary" id="create" type="button">Create a room</button>
+        <form class="menu" id="join">
+          <input class="input" name="code" maxlength="6" placeholder="Room code" autocapitalize="characters" autocomplete="off" />
+          <button class="btn" type="submit">Join</button>
+        </form>
+        <p class="note" id="err"></p>
+        <a class="btn ghost" href="#/">Back</a>
+      </main>`;
+    root.querySelector("#create")!.addEventListener("click", () => {
+      location.hash = `#/live/${generateRoomCode()}?create=1`;
+    });
+    const form = root.querySelector<HTMLFormElement>("#join")!;
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const code = normalizeRoomCode(String(new FormData(form).get("code") ?? ""));
+      if (!code) root.querySelector("#err")!.textContent = "That code doesn't look right.";
+      else location.hash = `#/live/${code}`;
+    });
+    void nick;
+  });
+}
+
+// ---- room: #/live/CODE[?create=1] ----
+
+export function renderLiveRoom(root: HTMLElement, rawCode: string, create: boolean): void {
+  if (!isLiveConfigured()) return renderLiveHome(root);
+  const code = normalizeRoomCode(rawCode);
+  if (!code) return message(root, "Invalid room code", "That code doesn't look right.", "#/live");
+  withNickname(root, (nick) => enterRoom(root, code, nick, create));
+}
+
+interface RoundState {
+  index: number;
+  total: number;
+  limitMs: number;
+  startAt: number | null;
+  penaltyMs: number;
+  foundMs: number | null;
+  out: boolean;
+  cards: HTMLElement[];
+  chips: HTMLElement;
+  timer: HTMLElement;
+  overlay: HTMLElement;
+  feed: HTMLElement;
+  root: HTMLElement;
+}
+
+function enterRoom(root: HTMLElement, code: string, nickname: string, create: boolean): void {
+  leaveLive();
+  const me = playerId();
+  let offset = 0; // server clock minus local clock
+  let players: PlayerInfo[] = [];
+  let round: RoundState | null = null;
+  let progress: ProgressEntry[] = [];
+  let ticker = 0;
+
+  const serverNow = () => Date.now() + offset;
+  const nameOf = (id: string) => players.find((p) => p.id === id)?.nickname ?? "?";
+  const alive = () => current === client;
+
+  const client = new LiveClient({
+    code,
+    playerId: me,
+    nickname,
+    create,
+    onStatus: (s) => {
+      if (!alive()) return;
+      if (s === "closed" && !root.querySelector(".live-error")) {
+        message(root, "Disconnected", "The connection to the room was lost.", "#/live");
+      } else if (s === "reconnecting") {
+        banner("Reconnecting…");
+      } else banner("");
+    },
+    onMessage: (m) => alive() && onMessage(m),
+  });
+  current = client;
+  root.innerHTML = `<main class="screen center"><h1>Connecting…</h1></main>`;
+  client.connect();
+
+  function banner(text: string): void {
+    let b = root.querySelector<HTMLElement>(".net-banner");
+    if (!text) return b?.remove();
+    if (!b) {
+      b = el("div", "net-banner");
+      document.body.append(b);
+      // Removed with the screen: see the cleanup in tick() and leave.
+      setTimeout(function watch() {
+        if (!root.isConnected || !alive()) b?.remove();
+        else setTimeout(watch, 1000);
+      }, 1000);
+    }
+    b.textContent = text;
+  }
+
+  function onMessage(m: Wire): void {
+    offset = m.now - Date.now();
+    switch (m.t) {
+      case "welcome":
+        return;
+      case "lobby":
+        players = m.players;
+        return showLobby();
+      case "building":
+        return showBuilding(m.theme);
+      case "prepare":
+        return showPrepare(m);
+      case "go":
+        return onGo(m.startAt, m.limitMs);
+      case "progress":
+        progress = m.players;
+        return updateChips();
+      case "tapped":
+        return onTapped(m);
+      case "round_end":
+        players = m.players;
+        return showRoundEnd(m);
+      case "final":
+        players = m.players;
+        return showFinal();
+      case "error":
+        if (["not_found", "code_taken", "full", "in_progress"].includes(m.code)) {
+          message(root, "Can't join that room", m.message, "#/live");
+          root.querySelector("main")?.classList.add("live-error");
+        } else flash(m.message);
+        return;
+    }
+  }
+
+  function flash(text: string): void {
+    const n = root.querySelector(".flash") ?? el("div", "flash");
+    n.textContent = text;
+    if (!n.isConnected) root.querySelector("main")?.prepend(n);
+  }
+
+  // ---- lobby ----
+
+  function showLobby(): void {
+    stopTicker();
+    const host = players.find((p) => p.id === me)?.host ?? false;
+    root.innerHTML = `
+      <main class="screen">
+        <h1>Room <span class="code"></span></h1>
+        <p class="note">Share this link so friends can join:</p>
+        <input class="input" readonly />
+        <button class="btn" id="copy" type="button">Copy link</button>
+        <h2 class="sub-h">Players (<span id="n"></span>/6)</h2>
+        <ul class="players"></ul>
+        <div id="host-controls"></div>
+        <a class="btn ghost" href="#/">Leave</a>
+      </main>`;
+    root.querySelector(".code")!.textContent = code;
+    const input = root.querySelector<HTMLInputElement>(".input")!;
+    input.value = roomLink(code);
+    const copy = root.querySelector<HTMLButtonElement>("#copy")!;
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(input.value);
+        copy.textContent = "Copied!";
+      } catch {
+        input.select();
+      }
+    });
+    root.querySelector("#n")!.textContent = String(players.length);
+    const ul = root.querySelector(".players")!;
+    for (const p of players) {
+      const li = el("li", "", p.nickname + (p.id === me ? " (you)" : ""));
+      if (p.host) li.append(" ", el("span", "tag", "Host"));
+      ul.append(li);
+    }
+    const hc = root.querySelector("#host-controls")!;
+    if (host) {
+      const sel = el("select", "input");
+      for (const id of THEME_IDS) sel.append(new Option(themeLabel(id) + (id === "chaos" ? " (unfiltered)" : ""), id));
+      const go = el("button", "btn primary", "Start race");
+      go.type = "button";
+      go.disabled = players.length < MIN_PLAYERS;
+      go.addEventListener("click", () => client.send({ t: "start", theme: sel.value }));
+      hc.append(sel, go);
+      if (players.length < MIN_PLAYERS) hc.append(el("p", "note", `Waiting for at least ${MIN_PLAYERS} players…`));
+    } else {
+      hc.append(el("p", "note", "Waiting for the host to start…"));
+    }
+  }
+
+  function showBuilding(theme: string): void {
+    stopTicker();
+    root.innerHTML = `<main class="screen center"><h1>Building the race…</h1><p class="note"></p></main>`;
+    root.querySelector(".note")!.textContent = `Fetching ${themeLabel(theme as ThemeId)} images. This takes a few seconds.`;
+  }
+
+  // ---- a round ----
+
+  function showPrepare(m: Extract<Wire, { t: "prepare" }>): void {
+    stopTicker();
+    progress = [];
+    root.innerHTML = `
+      <div class="round">
+        <header class="target-bar">
+          <div class="target-main"><span class="round-no"></span><strong class="target-title"></strong></div>
+          <div class="target-side"><span class="timer">0.0</span></div>
+          <p class="hint"></p>
+          <div class="chips"></div>
+        </header>
+        <div class="feed"></div>
+        <div class="overlay loading"><p>Loading images…</p></div>
+      </div>`;
+    const r = root.querySelector<HTMLElement>(".round")!;
+    r.querySelector(".round-no")!.textContent = `Round ${m.index + 1}/${m.total} · Find:`;
+    r.querySelector(".target-title")!.textContent = m.target.title;
+    r.querySelector(".hint")!.textContent = m.target.description;
+    if (!m.target.description) r.querySelector(".hint")!.remove();
+
+    const feed = r.querySelector<HTMLElement>(".feed")!;
+    const st: RoundState = {
+      index: m.index,
+      total: m.total,
+      limitMs: m.limitMs,
+      startAt: null,
+      penaltyMs: 0,
+      foundMs: null,
+      out: false,
+      cards: [],
+      chips: r.querySelector<HTMLElement>(".chips")!,
+      timer: r.querySelector<HTMLElement>(".timer")!,
+      overlay: r.querySelector<HTMLElement>(".loading")!,
+      feed,
+      root: r,
+    };
+    round = st;
+
+    let settled = 0;
+    let sentReady = false;
+    const ready = () => {
+      if (sentReady) return;
+      sentReady = true;
+      st.overlay.firstElementChild!.textContent = "Waiting for other players…";
+      client.send({ t: "ready" });
+    };
+    m.feed.forEach((url, i) => {
+      const card = el("button", "card");
+      card.type = "button";
+      const img = el("img");
+      img.alt = "";
+      img.draggable = false;
+      img.decoding = "async";
+      img.addEventListener("load", () => card.classList.add("loaded"), { once: true });
+      if (i < PRELOAD_COUNT) {
+        const done = () => ++settled >= PRELOAD_COUNT && ready();
+        img.addEventListener("load", done, { once: true });
+        img.addEventListener("error", done, { once: true });
+      } else img.loading = "lazy";
+      img.src = url;
+      card.append(img);
+      card.addEventListener("click", () => {
+        if (!st.startAt || serverNow() < st.startAt || st.foundMs !== null || st.out) return;
+        if (card.classList.contains("wrong")) return;
+        client.send({ t: "tap", index: i });
+      });
+      st.cards.push(card);
+      feed.append(card);
+    });
+    setTimeout(ready, 5000); // don't hold everyone up for one slow image
+    updateChips();
+  }
+
+  function onGo(startAt: number, limitMs: number): void {
+    const st = round;
+    if (!st) return;
+    st.startAt = startAt;
+    st.limitMs = limitMs;
+    st.overlay.firstElementChild!.textContent = "Get ready…";
+    window.setTimeout(() => st.overlay.remove(), Math.max(0, startAt - serverNow()));
+    stopTicker();
+    const tick = () => {
+      if (round !== st || !st.root.isConnected) return;
+      const run = Math.max(0, serverNow() - startAt);
+      const shown = st.foundMs ?? Math.min(run + st.penaltyMs, st.limitMs);
+      st.timer.textContent = secs(shown);
+      ticker = requestAnimationFrame(tick);
+    };
+    ticker = requestAnimationFrame(tick);
+  }
+
+  function onTapped(m: Extract<Wire, { t: "tapped" }>): void {
+    const st = round;
+    if (!st || m.index !== st.index) return;
+    const card = st.cards[m.card];
+    st.penaltyMs = m.penaltyMs;
+    if (m.correct) {
+      st.foundMs = m.foundMs;
+      card.classList.add("correct");
+      correctFeedback();
+      st.feed.classList.add("done");
+      st.timer.textContent = secs(m.foundMs ?? 0);
+      const note = el("div", "waiting", "Found it! Waiting for the others…");
+      st.root.append(note);
+    } else {
+      card.classList.add("wrong", "shake");
+      wrongFeedback();
+      st.timer.classList.add("penalty");
+      setTimeout(() => st.timer.classList.remove("penalty"), 400);
+    }
+  }
+
+  function updateChips(): void {
+    const st = round;
+    if (!st) return;
+    st.chips.replaceChildren();
+    const list = players.length ? players : progress.map((p) => ({ id: p.id, nickname: nameOf(p.id) }) as PlayerInfo);
+    for (const p of list) {
+      const pr = progress.find((x) => x.id === p.id);
+      let text = "…";
+      let cls = "chip";
+      if (pr?.foundMs != null) {
+        text = `✓ ${secs(pr.foundMs)}s`;
+        cls += " found";
+      } else if (pr?.out) text = "out";
+      else if (pr && pr.wrong) text = `✗${pr.wrong}`;
+      const chip = el("span", cls + (p.id === me ? " me" : ""), `${p.nickname} ${text}`);
+      st.chips.append(chip);
+    }
+  }
+
+  function showRoundEnd(m: Extract<Wire, { t: "round_end" }>): void {
+    const st = round;
+    stopTicker();
+    if (st && st.root.isConnected) {
+      st.overlay.remove();
+      st.cards[m.targetIndex]?.classList.add("correct");
+      st.feed.classList.add("done");
+      st.root.querySelector(".waiting")?.remove();
+      st.cards[m.targetIndex]?.scrollIntoView({ block: "center" });
+    }
+    const sheet = el("div", "sheet");
+    sheet.append(el("h2", "", `Round ${m.index + 1}/${m.total}`));
+    const t = el("p", "note");
+    t.append("It was ");
+    const a = el("a", "", m.target.title);
+    a.href = `https://en.wikipedia.org/wiki/${encodeURIComponent(m.target.title.replace(/ /g, "_"))}`;
+    a.target = "_blank";
+    a.rel = "noopener";
+    t.append(a);
+    sheet.append(t);
+
+    const table = el("table", "versus");
+    table.innerHTML = `<thead><tr><th>Player</th><th>Time</th><th>Round</th><th>Total</th></tr></thead><tbody></tbody>`;
+    const ranked = [...m.results].sort((x, y) => y.points - x.points);
+    for (const r of ranked) {
+      const p = m.players.find((x) => x.id === r.id);
+      const tr = el("tr");
+      const th = el("th", "", (p?.nickname ?? "?") + (r.id === me ? " (you)" : ""));
+      const time = el("td", "", r.found ? `${secs(r.timeMs)}s` : "missed");
+      const pts = el("td", r.points ? "win" : "", `+${r.points}`);
+      const tot = el("td", "", String(p?.total ?? 0));
+      tr.append(th, time, pts, tot);
+      table.tBodies[0].append(tr);
+    }
+    sheet.append(table);
+    const next = el("p", "note", m.index + 1 < m.total ? "Next round in…" : "Final results in…");
+    sheet.append(next);
+    const until = serverNow() + m.nextInMs;
+    const count = window.setInterval(() => {
+      if (!sheet.isConnected) return clearInterval(count);
+      next.textContent = `${m.index + 1 < m.total ? "Next round" : "Final results"} in ${Math.max(0, Math.ceil((until - serverNow()) / 1000))}s`;
+    }, 250);
+
+    // Attribution: every image links to its Commons file page and article.
+    const det = el("details");
+    det.append(el("summary", "", "All images in this round"));
+    const ul = el("ul", "credits");
+    for (const f of m.feed) {
+      const li = el("li");
+      const art = el("a", "", f.title);
+      art.href = `https://en.wikipedia.org/wiki/${encodeURIComponent(f.title.replace(/ /g, "_"))}`;
+      const file = el("a", "", " (image)");
+      file.href = `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(f.fileName.replace(/ /g, "_"))}`;
+      for (const x of [art, file]) {
+        x.target = "_blank";
+        x.rel = "noopener";
+      }
+      li.append(art, file);
+      ul.append(li);
+    }
+    det.append(ul);
+    sheet.append(det);
+
+    root.querySelector(".sheet")?.remove();
+    (st?.root ?? root).append(sheet);
+  }
+
+  function showFinal(): void {
+    stopTicker();
+    round = null;
+    const host = players.find((p) => p.id === me)?.host ?? false;
+    root.innerHTML = `<main class="screen"><h1>Final results</h1><ol class="standings"></ol><div id="again"></div><a class="btn ghost" href="#/">Leave</a></main>`;
+    const sorted = [...players].sort((a, b) => b.total - a.total);
+    const ol = root.querySelector(".standings")!;
+    sorted.forEach((p, i) => {
+      const li = el("li", p.id === me ? "me" : "");
+      li.textContent = `${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${p.nickname}${p.id === me ? " (you)" : ""} — ${p.total}`;
+      ol.append(li);
+    });
+    const again = root.querySelector("#again")!;
+    if (host) {
+      const b = el("button", "btn primary", "Play again");
+      b.type = "button";
+      b.addEventListener("click", () => client.send({ t: "again" }));
+      again.append(b);
+    } else again.append(el("p", "note", "Waiting for the host to start another race…"));
+  }
+
+  function stopTicker(): void {
+    if (ticker) cancelAnimationFrame(ticker);
+    ticker = 0;
+  }
+}
