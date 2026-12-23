@@ -1,7 +1,8 @@
 import { RoomEngine } from "../src/live/engine";
 import { normalizeRoomCode, type ClientMsg } from "../src/live/protocol";
 import { THEME_IDS, WikiClient, type ThemeId } from "../src/wiki/api";
-import { buildMatch, MIN_POOL, type Match } from "../src/game/match";
+import { buildMatch, type Match } from "../src/game/match";
+import { getMode, type ModeId } from "../src/game/levels";
 
 export interface Env {
   ROOMS: DurableObjectNamespace;
@@ -43,10 +44,11 @@ const wikiFetch: typeof fetch = (input, init) =>
     headers: { ...(init?.headers as Record<string, string>), "User-Agent": "WikiRace-live/0.1 (open-source game)" },
   });
 
-async function buildLiveMatch(theme: string): Promise<Match> {
+async function buildLiveMatch(theme: string, modeId: string): Promise<Match> {
+  const mode = getMode(modeId);
   const client = new WikiClient({ fetchFn: wikiFetch });
-  const pool = await client.fetchPool(theme as ThemeId, MIN_POOL + 10);
-  return buildMatch(theme as ThemeId, pool);
+  const pool = await client.fetchPool(theme as ThemeId, mode.feedSize + (mode.lookalikes ? 0 : 10), mode.lookalikes);
+  return buildMatch(theme as ThemeId, pool, Math.random, mode.id as ModeId);
 }
 
 export class Room {

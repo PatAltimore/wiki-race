@@ -10,6 +10,9 @@ import {
   type Wire,
 } from "../live/protocol";
 import { THEME_IDS, themeLabel, type ThemeId } from "../wiki/api";
+import { MODES, isUnlocked } from "../game/levels";
+import { awardXp, levelOf, type XpGain } from "../game/progress";
+import { xpGainBox } from "./xp";
 import { correctFeedback, wrongFeedback } from "../feedback";
 
 const PRELOAD_COUNT = 8;
@@ -100,6 +103,9 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
   let round: RoundState | null = null;
   let progress: ProgressEntry[] = [];
   let ticker = 0;
+  let gameTheme = "";
+  let gameMode = "normal";
+  let gain: XpGain | null = null;
 
   const serverNow = () => Date.now() + offset;
   const nameOf = (id: string) => players.find((p) => p.id === id)?.nickname ?? "?";
@@ -148,6 +154,9 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         players = m.players;
         return showLobby();
       case "building":
+        gameTheme = m.theme;
+        gameMode = m.mode;
+        gain = null;
         return showBuilding(m.theme);
       case "prepare":
         return showPrepare(m);
@@ -218,11 +227,31 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     if (host) {
       const sel = el("select", "input");
       for (const id of THEME_IDS) sel.append(new Option(themeLabel(id) + (id === "chaos" ? " (unfiltered)" : ""), id));
+      const modeSel = el("select", "input");
+      // Only difficulties your own level for the chosen theme has unlocked can be picked.
+      const fillModes = () => {
+        const level = levelOf(sel.value);
+        const prev = modeSel.value;
+        modeSel.replaceChildren();
+        for (const m of MODES) {
+          const open = isUnlocked(m, level, sel.value);
+          const o = new Option(open ? `${m.label} · ${m.blurb}` : `${m.label} (locked)`, m.id);
+          o.disabled = !open;
+          modeSel.append(o);
+        }
+        modeSel.value = [...modeSel.options].some((o) => o.value === prev && !o.disabled) ? prev : "normal";
+      };
+      sel.addEventListener("change", fillModes);
+      fillModes();
+      const lv = el("p", "note");
+      const showLv = () => (lv.textContent = `Your ${themeLabel(sel.value as ThemeId)} level: ${levelOf(sel.value)}`);
+      sel.addEventListener("change", showLv);
+      showLv();
       const go = el("button", "btn primary", "Start race");
       go.type = "button";
       go.disabled = players.length < MIN_PLAYERS;
-      go.addEventListener("click", () => client.send({ t: "start", theme: sel.value }));
-      hc.append(sel, go);
+      go.addEventListener("click", () => client.send({ t: "start", theme: sel.value, mode: modeSel.value }));
+      hc.append(sel, modeSel, lv, go);
       if (players.length < MIN_PLAYERS) hc.append(el("p", "note", `Waiting for at least ${MIN_PLAYERS} players…`));
     } else {
       hc.append(el("p", "note", "Waiting for the host to start…"));
@@ -239,6 +268,8 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
 
   function showPrepare(m: Extract<Wire, { t: "prepare" }>): void {
     stopTicker();
+    gameTheme = m.theme; // also set on reconnect, when "building" isn't resent
+    gameMode = m.mode;
     progress = [];
     root.innerHTML = `
       <div class="round">
@@ -258,6 +289,8 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     if (!m.target.description) r.querySelector(".hint")!.remove();
 
     const feed = r.querySelector<HTMLElement>(".feed")!;
+    feed.classList.add(`cols-${m.columns}`);
+    const preloadCount = PRELOAD_COUNT * m.columns;
     const st: RoundState = {
       index: m.index,
       total: m.total,
@@ -291,8 +324,8 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       img.draggable = false;
       img.decoding = "async";
       img.addEventListener("load", () => card.classList.add("loaded"), { once: true });
-      if (i < PRELOAD_COUNT) {
-        const done = () => ++settled >= PRELOAD_COUNT && ready();
+      if (i < preloadCount) {
+        const done = () => ++settled >= preloadCount && ready();
         img.addEventListener("load", done, { once: true });
         img.addEventListener("error", done, { once: true });
       } else img.loading = "lazy";
@@ -439,6 +472,9 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       li.textContent = `${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${p.nickname}${p.id === me ? " (you)" : ""} — ${p.total}`;
       ol.append(li);
     });
+    const me_ = players.find((p) => p.id === me);
+    if (me_ && gameTheme && !gain) gain = awardXp(gameTheme, gameMode, me_.total); // once per race
+    if (gain) root.querySelector("h1")!.after(xpGainBox(gain));
     const cred = el("details");
     cred.append(el("summary", "", "All images in this race"));
     const ul = el("ul", "credits");

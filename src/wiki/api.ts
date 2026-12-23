@@ -133,7 +133,8 @@ export class WikiClient {
    * A shuffled, de-duplicated pool for a theme. Themed pools gather every
    * category of the theme; chaos uses repeated random calls until `minSize`.
    */
-  async fetchPool(theme: ThemeId, minSize = 20): Promise<Candidate[]> {
+  async fetchPool(theme: ThemeId, minSize = 20, lookalikes = false): Promise<Candidate[]> {
+    if (lookalikes) return this.fetchLookalikePool(theme, minSize);
     const seen = new Set<number>();
     const pool: Candidate[] = [];
     const add = (cs: Candidate[]) => {
@@ -153,6 +154,32 @@ export class WikiClient {
     }
     return shuffle(pool, this.random);
   }
+
+  /**
+   * Decoys that resemble each other: images from one family of related categories
+   * (e.g. only castles, or only nebulae). Tries up to 3 families, in random order.
+   */
+  async fetchLookalikePool(theme: ThemeId, minSize: number): Promise<Candidate[]> {
+    if (theme === "chaos") throw new Error("Lookalikes isn't available for Chaos.");
+    const groups: string[][] = (themesJson[theme] as { lookalikes?: string[][] }).lookalikes ?? [];
+    if (!groups.length) throw new Error("This theme has no lookalike groups yet.");
+    let best = 0;
+    for (const group of shuffle(groups, this.random).slice(0, 3)) {
+      const seen = new Set<number>();
+      const pool: Candidate[] = [];
+      for (const cat of group) {
+        for (const c of await this.fetchCategory(cat)) {
+          if (!seen.has(c.pageId)) {
+            seen.add(c.pageId);
+            pool.push(c);
+          }
+        }
+      }
+      if (pool.length >= minSize) return shuffle(pool, this.random);
+      best = Math.max(best, pool.length);
+    }
+    throw new Error(`Not enough lookalike images (found ${best}, need ${minSize}). Try again.`);
+  }
 }
 
 let shared: WikiClient | undefined;
@@ -167,6 +194,11 @@ export function resetClient(): void {
 }
 
 export { fileKey };
+
+/** A family of related categories, tried in random order until one yields enough images. */
+export interface Lookalikes {
+  groups: string[][];
+}
 
 export function shuffle<T>(items: readonly T[], random: () => number = Math.random): T[] {
   const a = [...items];

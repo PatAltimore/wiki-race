@@ -1,5 +1,6 @@
 import { ROUND_LIMIT_MS, WRONG_PENALTY_MS, scoreForTime } from "../game/scoring";
 import type { Match } from "../game/match";
+import { MODE_IDS, getMode } from "../game/levels";
 import {
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -23,7 +24,7 @@ export interface EngineDeps {
   /** Schedule fn; the returned function cancels it. */
   setTimer(fn: () => void, ms: number): () => void;
   send(playerId: string, msg: Wire): void;
-  build(theme: string): Promise<Match>;
+  build(theme: string, mode: string): Promise<Match>;
   themes: readonly string[];
 }
 
@@ -59,6 +60,7 @@ export class RoomEngine {
   private hostId: string | null = null;
   private phase: Phase = "lobby";
   private theme = "";
+  private mode = "normal";
   private match: Match | null = null;
   private index = 0;
   private ready = new Set<string>();
@@ -126,7 +128,7 @@ export class RoomEngine {
     if (this.disposed || !this.players.has(id)) return;
     switch (msg.t) {
       case "start":
-        return this.onStart(id, msg.theme);
+        return this.onStart(id, msg.theme, msg.mode ?? "normal");
       case "ready":
         if (this.phase === "prepare") {
           this.ready.add(id);
@@ -144,18 +146,23 @@ export class RoomEngine {
 
   // ---- lobby ----
 
-  private onStart(id: string, theme: string): void {
+  private onStart(id: string, theme: string, mode: string): void {
     if (id !== this.hostId) return this.fail(id, "not_host", "Only the host can start.");
     if (this.phase !== "lobby") return;
     if (!this.deps.themes.includes(theme)) return this.fail(id, "bad_theme", "Unknown theme.");
+    if (!MODE_IDS.includes(mode)) return this.fail(id, "bad_mode", "Unknown difficulty.");
+    if (getMode(mode).lookalikes && theme === "chaos") {
+      return this.fail(id, "bad_mode", "Lookalikes isn't available for Chaos.");
+    }
     if (this.connectedIds().length < MIN_PLAYERS) {
       return this.fail(id, "too_few", `Need at least ${MIN_PLAYERS} players.`);
     }
     this.theme = theme;
+    this.mode = mode;
     this.phase = "building";
-    this.broadcast({ t: "building", theme });
+    this.broadcast({ t: "building", theme, mode });
     this.deps
-      .build(theme)
+      .build(theme, mode)
       .then((match) => {
         if (this.disposed || this.phase !== "building") return;
         this.match = match;
@@ -204,6 +211,9 @@ export class RoomEngine {
       feed: match.feed.map((c) => c.thumbUrl),
       done: this.doneIndices(i),
       limitMs: ROUND_LIMIT_MS,
+      theme: this.theme,
+      mode: this.mode,
+      columns: getMode(this.mode).columns,
     };
     this.lastGo = null;
     this.broadcast(this.lastPrepare);
@@ -311,7 +321,7 @@ export class RoomEngine {
   private sync(id: string): void {
     switch (this.phase) {
       case "building":
-        return this.out(id, { t: "building", theme: this.theme });
+        return this.out(id, { t: "building", theme: this.theme, mode: this.mode });
       case "prepare":
         if (this.lastPrepare) this.out(id, this.lastPrepare);
         return;

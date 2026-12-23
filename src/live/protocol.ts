@@ -13,7 +13,7 @@ export interface PlayerInfo {
 
 export type ClientMsg =
   | { t: "hello"; playerId: string; nickname: string; create?: boolean }
-  | { t: "start"; theme: string }
+  | { t: "start"; theme: string; mode?: string }
   | { t: "ready" }
   | { t: "tap"; index: number }
   | { t: "again" };
@@ -42,6 +42,7 @@ export type ErrorCode =
   | "not_host"
   | "too_few"
   | "bad_theme"
+  | "bad_mode"
   | "build_failed"
   | "bad_message";
 
@@ -49,7 +50,7 @@ export type ErrorCode =
 export type ServerMsg =
   | { t: "welcome"; you: string; code: string }
   | { t: "lobby"; players: PlayerInfo[] }
-  | { t: "building"; theme: string }
+  | { t: "building"; theme: string; mode: string }
   | {
       t: "prepare";
       index: number;
@@ -60,6 +61,10 @@ export type ServerMsg =
       /** Feed indices that were the answer in earlier rounds (greyed out, not tappable). */
       done: number[];
       limitMs: number;
+      /** Difficulty mode id and thumbnails per row. */
+      theme: string;
+      mode: string;
+      columns: number;
     }
   | { t: "go"; index: number; startAt: number; limitMs: number }
   | { t: "progress"; index: number; players: ProgressEntry[] }

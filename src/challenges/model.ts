@@ -15,6 +15,8 @@ export interface PlayerRecord {
 export interface Challenge {
   code: string;
   theme: string;
+  /** Difficulty mode id; missing on older challenges (normal). */
+  mode?: string;
   challenger: PlayerRecord;
   opponent: PlayerRecord | null;
   /** Code of the challenge this one is a rematch of, if any. */

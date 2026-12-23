@@ -23,6 +23,7 @@ export async function createChallenge(
     const challenge: Challenge = {
       code,
       theme: match.theme,
+      mode: match.mode ?? "normal",
       challenger: makePlayer(uid, nickname, results),
       opponent: null,
       createdAt: Date.now(),
@@ -52,7 +53,7 @@ export async function loadMatch(code: string): Promise<Match> {
   if (!Array.isArray(data.feed)) {
     throw new Error("This challenge was made with an older version of the game and can't be played.");
   }
-  return { theme: data.theme, feed: data.feed, rounds: data.rounds };
+  return { theme: data.theme, mode: data.mode, feed: data.feed, rounds: data.rounds };
 }
 
 export async function loadChallenge(code: string): Promise<{ challenge: Challenge | null; uid: string }> {

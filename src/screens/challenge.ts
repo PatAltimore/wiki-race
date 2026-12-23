@@ -4,6 +4,7 @@ import {
   challengeLink,
   cleanNickname,
   compare,
+  totalPoints,
   loadNickname,
   loadPending,
   savePending,
@@ -12,6 +13,9 @@ import {
   type Challenge,
 } from "../challenges/model";
 import { renderShareButton } from "./share";
+import { xpGainBox } from "./xp";
+import { awardXp, type XpGain } from "../game/progress";
+import { getMode, type Mode } from "../game/levels";
 import { createChallenge, loadChallenge, loadMatch, submitOpponent } from "../challenges/store";
 import { themeLabel, type ThemeId } from "../wiki/api";
 import type { Match, RoundResult } from "../game/match";
@@ -73,23 +77,24 @@ export function withNickname(root: HTMLElement, then: (nick: string) => void): v
 export function renderChallengeStart(root: HTMLElement): void {
   if (!isFirebaseConfigured()) return notConfigured(root);
   withNickname(root, (nick) =>
-    pickTheme(root, "Challenge a friend", "#/", (theme) => createFlow(root, nick, theme)),
+    pickTheme(root, "Challenge a friend", "#/", (theme, mode) => createFlow(root, nick, theme, mode)),
   );
 }
 
-function createFlow(root: HTMLElement, nick: string, theme: ThemeId, rematchOf?: string): void {
-  buildAndRun(root, theme, "#/challenge", async (match, results) => {
+function createFlow(root: HTMLElement, nick: string, theme: ThemeId, mode: Mode, rematchOf?: string): void {
+  buildAndRun(root, theme, mode, "#/challenge", async (match, results) => {
     busy(root, "Saving challenge…");
+    const gain = awardXp(match.theme, match.mode, totalPoints(results));
     try {
       const c = await createChallenge(match, nick, results, rematchOf);
-      showShare(root, c);
+      showShare(root, c, gain);
     } catch (e) {
       message(root, "Couldn't save the challenge", errText(e));
     }
   });
 }
 
-function showShare(root: HTMLElement, c: Challenge): void {
+function showShare(root: HTMLElement, c: Challenge, gain?: XpGain): void {
   const link = challengeLink(c.code);
   root.innerHTML = `
     <main class="screen">
@@ -103,6 +108,7 @@ function showShare(root: HTMLElement, c: Challenge): void {
     </main>
   `;
   root.querySelector(".points")!.textContent = `You scored ${c.challenger.total} · ${themeLabel(c.theme as ThemeId)}`;
+  if (gain) root.querySelector(".points")!.after(xpGainBox(gain));
   const input = root.querySelector<HTMLInputElement>(".input")!;
   input.value = link;
   const copy = root.querySelector<HTMLButtonElement>("#copy")!;
@@ -151,7 +157,7 @@ export async function renderChallengeOpen(root: HTMLElement, rawCode: string): P
     root.innerHTML = `
       <main class="screen center">
         <h1></h1>
-        <p class="note">5 rounds · ${themeLabel(c.theme as ThemeId)}</p>
+        <p class="note">5 rounds · ${themeLabel(c.theme as ThemeId)} · ${getMode(c.mode).label}</p>
         <button class="btn primary" id="go" type="button">Start</button>
         <a class="btn ghost" href="#/">Back</a>
       </main>
@@ -167,9 +173,10 @@ export async function renderChallengeOpen(root: HTMLElement, rawCode: string): P
       runMatch(root, match, async (_m: Match, results: RoundResult[]) => {
         busy(root, "Saving your result…");
         try {
+          const gain = awardXp(c.theme, match.mode, totalPoints(results));
           const done = await submitOpponent(c.code, nick, results);
           savePending(loadPending().filter((x) => x !== c.code));
-          showResults(root, done, uid);
+          showResults(root, done, uid, gain);
         } catch (e) {
           message(root, "Couldn't save your result", errText(e));
         }
@@ -183,7 +190,7 @@ function showWaiting(root: HTMLElement, c: Challenge): void {
   root.querySelector("h1")!.textContent = "Waiting for your friend";
 }
 
-function showResults(root: HTMLElement, c: Challenge, uid: string): void {
+function showResults(root: HTMLElement, c: Challenge, uid: string, gain?: XpGain): void {
   const o = c.opponent!;
   const cmp = compare(c.challenger, o);
   const mine = uid === c.challenger.uid ? "challenger" : uid === o.uid ? "opponent" : null;
@@ -205,6 +212,7 @@ function showResults(root: HTMLElement, c: Challenge, uid: string): void {
         <tbody></tbody>
         <tfoot><tr><th>Total</th><th class="c"></th><th class="o"></th></tr></tfoot>
       </table>
+      <div id="xp-slot"></div>
       <div id="share-slot"></div>
       <button class="btn primary" id="rematch" type="button" ${mine ? "" : "hidden"}>Rematch</button>
       <a class="btn ghost" href="#/">Home</a>
@@ -233,6 +241,7 @@ function showResults(root: HTMLElement, c: Challenge, uid: string): void {
   (root.querySelector("tfoot .c") as HTMLElement).classList.toggle("win", cmp.winner === "challenger");
   (root.querySelector("tfoot .o") as HTMLElement).classList.toggle("win", cmp.winner === "opponent");
 
+  if (gain) root.querySelector("#xp-slot")!.append(xpGainBox(gain));
   renderShareButton(root.querySelector("#share-slot")!, {
     heading: verdict,
     subtitle: themeLabel(c.theme as ThemeId),
@@ -246,6 +255,6 @@ function showResults(root: HTMLElement, c: Challenge, uid: string): void {
   // Rematch: whoever taps it builds a new match (same theme) and sends the next link,
   // so the player who went second last time now goes first.
   root.querySelector("#rematch")!.addEventListener("click", () =>
-    withNickname(root, (nick) => createFlow(root, nick, c.theme as ThemeId, c.code)),
+    withNickname(root, (nick) => createFlow(root, nick, c.theme as ThemeId, getMode(c.mode), c.code)),
   );
 }

@@ -238,3 +238,25 @@ select.input { appearance: auto; }
 .standings li.me { border-color: var(--accent); background: #eaf3ff; }
 .net-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 30; text-align: center; padding: 0.25rem; background: var(--warn-bg); border-bottom: 1px solid var(--warn-border); color: #553000; font-size: 0.85rem; }
 .flash { background: var(--bad-bg); border: 1px solid var(--bad); color: #7f1d1d; padding: 0.5rem 0.8rem; }
+
+/* ---- levels ---- */
+.theme-btn { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; text-align: left; }
+.theme-btn > span:first-child { flex: 0 0 auto; }
+.levelbar { display: flex; align-items: center; gap: 0.5rem; font-size: 0.78rem; color: var(--muted); font-weight: 400; min-width: 0; flex: 1 1 auto; justify-content: flex-end; }
+#lv .levelbar { justify-content: flex-start; font-size: 0.9rem; }
+.levelbar .lv { color: var(--accent); font-weight: 700; white-space: nowrap; }
+.levelbar .bar { flex: 1 1 4rem; max-width: 9rem; height: 0.55rem; background: #eaecf0; border: 1px solid var(--border-soft); }
+.levelbar .fill { height: 100%; background: var(--accent); }
+.levelbar .xp { white-space: nowrap; }
+.mode-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; text-align: left; }
+.mode-top { font-family: var(--serif); font-weight: 400; font-size: 1.15rem; }
+.mode-sub { font-weight: 400; font-size: 0.82rem; color: var(--muted); }
+.mode-btn.locked { background: #eaecf0; }
+.xpgain { border: 1px solid var(--border-soft); background: #f8f9fa; padding: 0.6rem 0.8rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.xpgain.levelup { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-border); }
+.xpgain.levelup .levelbar { color: var(--ok-border); }
+.feed.cols-2, .feed.cols-3 { display: grid; gap: 0.4rem; max-width: 34rem; }
+.feed.cols-2 { grid-template-columns: repeat(2, 1fr); }
+.feed.cols-3 { grid-template-columns: repeat(3, 1fr); max-width: 38rem; }
+.cols-3 .card { padding: 2px; }
+.cols-2 .card.used::after, .cols-3 .card.used::after { content: "✓"; padding: 0 0.3rem; }

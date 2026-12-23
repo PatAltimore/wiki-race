@@ -1,5 +1,6 @@
 import { shuffle, type ThemeId } from "../wiki/api";
 import type { Candidate } from "../wiki/types";
+import { getMode, type ModeId } from "./levels";
 
 export interface RoundResult {
   title: string;
@@ -24,6 +25,8 @@ export interface Round {
  */
 export interface Match {
   theme: ThemeId;
+  /** Difficulty; matches saved before levels existed have none and count as normal. */
+  mode?: ModeId;
   feed: Candidate[];
   rounds: Round[];
 }
@@ -47,21 +50,23 @@ export function roundView(match: Match, i: number): RoundView {
   };
 }
 
-/** Smallest pool that can fill the feed. */
+/** Smallest pool that can fill the (default-size) feed. */
 export const MIN_POOL = FEED_SIZE;
 
 export function buildMatch(
   theme: ThemeId,
   pool: readonly Candidate[],
   random: () => number = Math.random,
+  modeId: ModeId = "normal",
 ): Match {
-  if (pool.length < MIN_POOL) {
-    throw new Error(`Not enough images (${pool.length}) to build a match; need ${MIN_POOL}.`);
+  const mode = getMode(modeId);
+  if (pool.length < mode.feedSize) {
+    throw new Error(`Not enough images (${pool.length}) to build a match; need ${mode.feedSize}.`);
   }
-  const feed = shuffle(pool, random).slice(0, FEED_SIZE);
+  const feed = shuffle(pool, random).slice(0, mode.feedSize);
   const order = shuffle(
     feed.map((_, i) => i),
     random,
   ).slice(0, ROUNDS);
-  return { theme, feed, rounds: order.map((targetIndex) => ({ targetIndex })) };
+  return { theme, mode: mode.id, feed, rounds: order.map((targetIndex) => ({ targetIndex })) };
 }

@@ -47,7 +47,7 @@ function setup(opts: { build?: () => Promise<Match> } = {}) {
       if (!inbox.has(id)) inbox.set(id, []);
       inbox.get(id)!.push(msg);
     },
-    build: opts.build ?? (async () => fakeMatch()),
+    build: (opts.build as EngineDeps["build"] | undefined) ?? (async () => fakeMatch()),
     themes: ["food", "space", "chaos"],
   };
   const engine = new RoomEngine(deps, "ABC234");
@@ -125,6 +125,33 @@ describe("starting", () => {
     expect(s.last("b", "error").code).toBe("not_host");
     s.send("a", { t: "start", theme: "nope" });
     expect(s.last("a", "error").code).toBe("bad_theme");
+  });
+
+  it("passes the chosen mode to the builder and tells clients the layout", async () => {
+    const built: string[][] = [];
+    const s = setup({
+      build: async (theme?: string, mode?: string) => {
+        built.push([String(theme), String(mode)]);
+        return fakeMatch();
+      },
+    } as never);
+    s.join("a", true);
+    s.join("b");
+    s.send("a", { t: "start", theme: "space", mode: "expert" });
+    await s.flush();
+    expect(built).toEqual([["space", "expert"]]);
+    const p = s.last("b", "prepare");
+    expect(p).toMatchObject({ mode: "expert", columns: 2, theme: "space" });
+  });
+
+  it("rejects unknown modes and lookalikes for chaos", () => {
+    const s = setup();
+    s.join("a", true);
+    s.join("b");
+    s.send("a", { t: "start", theme: "food", mode: "nightmare" });
+    expect(s.last("a", "error").code).toBe("bad_mode");
+    s.send("a", { t: "start", theme: "chaos", mode: "lookalikes" });
+    expect(s.last("a", "error").code).toBe("bad_mode");
   });
 
   it("builds, then prepares round 1 without revealing the target", async () => {

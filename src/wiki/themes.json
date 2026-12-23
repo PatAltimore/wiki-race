@@ -6,6 +6,15 @@
       "Category:Birds of Europe",
       "Category:Big cats",
       "Category:Marine fish"
+    ],
+    "lookalikes": [
+      [
+        "Category:Birds of Europe"
+      ],
+      [
+        "Category:Mammals of Africa",
+        "Category:Big cats"
+      ]
     ]
   },
   "landmarks": {
@@ -16,6 +25,16 @@
       "Category:Pyramids",
       "Category:Lighthouses in the United States",
       "Category:Skyscrapers in Dubai"
+    ],
+    "lookalikes": [
+      [
+        "Category:Castles in Germany",
+        "Category:Castles in France"
+      ],
+      [
+        "Category:Suspension bridges",
+        "Category:Cable-stayed bridges"
+      ]
     ]
   },
   "food": {
@@ -27,6 +46,19 @@
       "Category:Breads",
       "Category:Sandwiches",
       "Category:Pasta"
+    ],
+    "lookalikes": [
+      [
+        "Category:Breads",
+        "Category:Sandwiches"
+      ],
+      [
+        "Category:Fruit",
+        "Category:Vegetables"
+      ],
+      [
+        "Category:Desserts"
+      ]
     ]
   },
   "space": {
@@ -36,6 +68,15 @@
       "Category:Spiral galaxies",
       "Category:Nebulae",
       "Category:Space probes"
+    ],
+    "lookalikes": [
+      [
+        "Category:Spiral galaxies"
+      ],
+      [
+        "Category:Nebulae",
+        "Category:Globular clusters"
+      ]
     ]
   },
   "art": {
@@ -45,6 +86,17 @@
       "Category:Sculptures by Michelangelo",
       "Category:Paintings in the Louvre",
       "Category:Renaissance paintings"
+    ],
+    "lookalikes": [
+      [
+        "Category:Impressionist paintings"
+      ],
+      [
+        "Category:Renaissance paintings"
+      ],
+      [
+        "Category:Sculptures by Michelangelo"
+      ]
     ]
   }
 }

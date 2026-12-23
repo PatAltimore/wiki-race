@@ -1,8 +1,12 @@
-import { getClient, THEME_IDS, themeLabel, type ThemeId } from "../wiki/api";
+import { getClient, themeLabel, type ThemeId } from "../wiki/api";
+import { pickTheme } from "./picker";
+import { getMode, type Mode } from "../game/levels";
+import { awardXp, type XpGain } from "../game/progress";
+import { xpGainBox } from "./xp";
 import { showReveal } from "./reveal";
 import { correctFeedback, wrongFeedback } from "../feedback";
 import { renderShareButton } from "./share";
-import { buildMatch, MIN_POOL, roundView, type Match, type RoundResult } from "../game/match";
+import { buildMatch, roundView, type Match, type RoundResult } from "../game/match";
 import {
   ROUND_LIMIT_MS,
   WRONG_PENALTY_MS,
@@ -16,45 +20,26 @@ const PRELOAD_TIMEOUT_MS = 6000;
 
 export type FinishFn = (match: Match, results: RoundResult[]) => void;
 
-export function renderPlay(root: HTMLElement): void {
-  pickTheme(root, "Pick a theme", "#/", (theme) =>
-    buildAndRun(root, theme, "#/play", (match, results) => showSummary(root, match, results)),
-  );
-}
+export { pickTheme };
 
-/** Theme buttons; calls onPick with the chosen theme. */
-export function pickTheme(
-  root: HTMLElement,
-  heading: string,
-  backHref: string,
-  onPick: (theme: ThemeId) => void,
-): void {
-  root.innerHTML = `
-    <main class="screen">
-      <h1></h1>
-      <div class="menu themes"></div>
-      <a class="btn ghost" href="${backHref}">Back</a>
-    </main>
-  `;
-  root.querySelector("h1")!.textContent = heading;
-  const list = root.querySelector(".themes")!;
-  for (const id of THEME_IDS) {
-    const b = document.createElement("button");
-    b.className = "btn";
-    b.textContent = themeLabel(id) + (id === "chaos" ? " (unfiltered)" : "");
-    b.addEventListener("click", () => onPick(id));
-    list.append(b);
-  }
+export function renderPlay(root: HTMLElement): void {
+  pickTheme(root, "Pick a theme", "#/", (theme, mode) =>
+    buildAndRun(root, theme, mode, "#/play", (match, results) => {
+      const points = results.reduce((s, r) => s + r.points, 0);
+      showSummary(root, match, results, awardXp(match.theme, match.mode, points));
+    }),
+  );
 }
 
 /** Fetch images, build a match, play all rounds, then call onFinish. */
 export function buildAndRun(
   root: HTMLElement,
   theme: ThemeId,
+  mode: Mode,
   backHref: string,
   onFinish: FinishFn,
 ): Promise<void> {
-  return startMatch(root, theme, backHref, onFinish);
+  return startMatch(root, theme, mode, backHref, onFinish);
 }
 
 /** Play an already-built match (e.g. loaded from a challenge). */
@@ -65,6 +50,7 @@ export function runMatch(root: HTMLElement, match: Match, onFinish: FinishFn): v
 async function startMatch(
   root: HTMLElement,
   theme: ThemeId,
+  mode: Mode,
   backHref: string,
   onFinish: FinishFn,
 ): Promise<void> {
@@ -75,9 +61,9 @@ async function startMatch(
     </main>
   `;
   try {
-    const pool = await getClient().fetchPool(theme, MIN_POOL + 10);
+    const pool = await getClient().fetchPool(theme, mode.feedSize + (mode.lookalikes ? 0 : 10), mode.lookalikes);
     if (!root.querySelector(".center")) return; // user navigated away
-    const match = buildMatch(theme, pool);
+    const match = buildMatch(theme, pool, Math.random, mode.id);
     playRound(root, match, 0, [], onFinish);
   } catch (err) {
     if (!root.querySelector(".center")) return;
@@ -90,7 +76,7 @@ async function startMatch(
       </main>
     `;
     root.querySelector(".note")!.textContent = err instanceof Error ? err.message : String(err);
-    root.querySelector("#retry")!.addEventListener("click", () => startMatch(root, theme, backHref, onFinish));
+    root.querySelector("#retry")!.addEventListener("click", () => startMatch(root, theme, mode, backHref, onFinish));
   }
 }
 
@@ -135,7 +121,10 @@ function playRound(
   }
 
   const timerEl = el.querySelector<HTMLElement>(".timer")!;
+  const mode = getMode(match.mode);
+  const preloadCount = PRELOAD_COUNT * mode.columns;
   const feed = el.querySelector<HTMLElement>(".feed")!;
+  feed.classList.add(`cols-${mode.columns}`);
   const loading = el.querySelector<HTMLElement>(".loading")!;
 
   let started = false;
@@ -175,7 +164,7 @@ function playRound(
   // Build the feed. The first PRELOAD_COUNT images load eagerly and gate the clock.
   let settled = 0;
   const onSettled = () => {
-    if (++settled >= PRELOAD_COUNT) startClock();
+    if (++settled >= preloadCount) startClock();
   };
   round.feed.forEach((c, i) => {
     const card = document.createElement("button");
@@ -186,7 +175,7 @@ function playRound(
     img.draggable = false;
     img.decoding = "async";
     img.addEventListener("load", () => card.classList.add("loaded"), { once: true });
-    if (i < PRELOAD_COUNT) {
+    if (i < preloadCount) {
       img.addEventListener("load", onSettled, { once: true });
       img.addEventListener("error", onSettled, { once: true });
     } else {
@@ -261,7 +250,7 @@ function showRoundEnd(
   el.append(panel);
 }
 
-function showSummary(root: HTMLElement, match: Match, results: RoundResult[]): void {
+function showSummary(root: HTMLElement, match: Match, results: RoundResult[], gain?: XpGain): void {
   const total = results.reduce((s, r) => s + r.points, 0);
   root.innerHTML = `
     <main class="screen">
@@ -276,10 +265,11 @@ function showSummary(root: HTMLElement, match: Match, results: RoundResult[]): v
   root.querySelector(".points")!.textContent = `${total} points · ${themeLabel(match.theme)}`;
   renderShareButton(root.querySelector("#share-slot")!, {
     heading: "Wiki Race",
-    subtitle: themeLabel(match.theme),
+    subtitle: `${themeLabel(match.theme)} · ${getMode(match.mode).label}`,
     lines: [{ name: "You", total, results }],
   });
   root.querySelector("#share-slot")!.after(creditsList(match));
+  if (gain) root.querySelector(".points")!.after(xpGainBox(gain));
   const ol = root.querySelector(".results")!;
   for (const r of results) {
     const li = document.createElement("li");

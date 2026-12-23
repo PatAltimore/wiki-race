@@ -1,0 +1,70 @@
+/** Difficulty modes, unlocked by theme level. Pure data and math: no DOM, no storage. */
+
+export type ModeId = "normal" | "hard" | "expert" | "master" | "lookalikes";
+
+export interface Mode {
+  id: ModeId;
+  label: string;
+  /** One line shown in the picker. */
+  blurb: string;
+  /** Theme level needed to play it. */
+  minLevel: number;
+  /** Images in the shared feed. */
+  feedSize: number;
+  /** Thumbnails per row: more columns means smaller pictures. */
+  columns: 1 | 2 | 3;
+  /** Decoys come from closely related articles (one family of categories). Not for Chaos. */
+  lookalikes: boolean;
+  /** XP earned per point scored. */
+  xpMultiplier: number;
+}
+
+export const MODES: readonly Mode[] = [
+  { id: "normal", label: "Normal", blurb: "30 images", minLevel: 1, feedSize: 30, columns: 1, lookalikes: false, xpMultiplier: 1 },
+  { id: "hard", label: "Hard", blurb: "40 images", minLevel: 2, feedSize: 40, columns: 1, lookalikes: false, xpMultiplier: 1.25 },
+  { id: "expert", label: "Expert", blurb: "40 smaller images", minLevel: 3, feedSize: 40, columns: 2, lookalikes: false, xpMultiplier: 1.5 },
+  { id: "master", label: "Master", blurb: "50 tiny images", minLevel: 4, feedSize: 50, columns: 3, lookalikes: false, xpMultiplier: 1.75 },
+  { id: "lookalikes", label: "Lookalikes", blurb: "30 images from closely related articles", minLevel: 5, feedSize: 30, columns: 2, lookalikes: true, xpMultiplier: 2 },
+];
+
+export const DEFAULT_MODE: ModeId = "normal";
+export const MODE_IDS: readonly string[] = MODES.map((m) => m.id);
+
+export function getMode(id: string | undefined): Mode {
+  return MODES.find((m) => m.id === id) ?? MODES[0];
+}
+
+/** Total XP needed to reach each level (index 0 is level 1). */
+export const LEVEL_XP = [0, 3000, 8000, 16000, 28000] as const;
+export const MAX_LEVEL = LEVEL_XP.length;
+
+export function levelFor(xp: number): number {
+  let level = 1;
+  for (let i = 1; i < LEVEL_XP.length; i++) if (xp >= LEVEL_XP[i]) level = i + 1;
+  return level;
+}
+
+export interface LevelProgress {
+  level: number;
+  xp: number;
+  /** XP into the current level and the size of this level; null at max level. */
+  into: number | null;
+  span: number | null;
+}
+
+export function progressFor(xp: number): LevelProgress {
+  const level = levelFor(xp);
+  if (level >= MAX_LEVEL) return { level, xp, into: null, span: null };
+  const start = LEVEL_XP[level - 1];
+  return { level, xp, into: xp - start, span: LEVEL_XP[level] - start };
+}
+
+export function xpForMatch(totalPoints: number, mode: Mode): number {
+  return Math.max(0, Math.round(totalPoints * mode.xpMultiplier));
+}
+
+/** Modes a player at this theme level may choose. Lookalikes also needs a themed pool. */
+export function isUnlocked(mode: Mode, level: number, theme: string): boolean {
+  if (mode.lookalikes && theme === "chaos") return false;
+  return level >= mode.minLevel;
+}
