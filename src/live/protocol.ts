@@ -57,6 +57,8 @@ export type ServerMsg =
       target: { title: string; description: string };
       /** Thumbnail URLs only: the server never says which one is the target until the round ends. */
       feed: string[];
+      /** Feed indices that were the answer in earlier rounds (greyed out, not tappable). */
+      done: number[];
       limitMs: number;
     }
   | { t: "go"; index: number; startAt: number; limitMs: number }
@@ -67,13 +69,18 @@ export type ServerMsg =
       index: number;
       total: number;
       targetIndex: number;
-      target: { title: string; description: string };
-      feed: { title: string; fileName: string }[];
+      /** Only this round's answer is revealed. */
+      target: { title: string; description: string; fileName: string };
       results: RoundPlayerResult[];
       players: PlayerInfo[];
       nextInMs: number;
     }
-  | { t: "final"; players: PlayerInfo[] }
+  | {
+      t: "final";
+      players: PlayerInfo[];
+      /** Now that the race is over: every image, for attribution links. */
+      feed: { title: string; fileName: string }[];
+    }
   | { t: "error"; code: ErrorCode; message: string };
 
 export type Wire = ServerMsg & { now: number };

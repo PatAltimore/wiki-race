@@ -47,8 +47,12 @@ export async function loadMatch(code: string): Promise<Match> {
   const { db, fs } = await getBackend();
   const snap = await fs.getDoc(fs.doc(db, "matches", code));
   if (!snap.exists()) throw new Error("This challenge's match data is missing.");
-  const { theme, rounds } = snap.data() as Match;
-  return { theme, rounds };
+  const data = snap.data() as Match;
+  // Challenges made before the shared-feed change stored a separate feed per round.
+  if (!Array.isArray(data.feed)) {
+    throw new Error("This challenge was made with an older version of the game and can't be played.");
+  }
+  return { theme: data.theme, feed: data.feed, rounds: data.rounds };
 }
 
 export async function loadChallenge(code: string): Promise<{ challenge: Challenge | null; uid: string }> {

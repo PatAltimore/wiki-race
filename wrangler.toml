@@ -14,4 +14,4 @@ new_sqlite_classes = ["Room"]
 [vars]
 # Comma-separated origins allowed to connect. Set to your GitHub Pages origin before deploying,
 # e.g. "https://YOUR_USER.github.io". Empty means anyone can connect (OK for local dev only).
-ALLOWED_ORIGINS = "https://pataltimore.github.io/wiki-race"
+ALLOWED_ORIGINS = "https://pataltimore.github.io"

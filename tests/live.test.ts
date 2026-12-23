@@ -20,14 +20,12 @@ const cand = (i: number): Candidate => ({
   fileName: `F${i}.jpg`,
 });
 
-/** 5 rounds; the target of round r sits at index r + 3. */
+/** One shared feed of 30; the target of round r is image r + 3. */
 function fakeMatch(): Match {
   return {
     theme: "food",
-    rounds: Array.from({ length: 5 }, (_, r) => {
-      const feed = Array.from({ length: 30 }, (_, i) => cand(r * 100 + i));
-      return { target: feed[r + 3], feed, targetIndex: r + 3 };
-    }),
+    feed: Array.from({ length: 30 }, (_, i) => cand(i)),
+    rounds: Array.from({ length: 5 }, (_, r) => ({ targetIndex: r + 3 })),
   };
 }
 const TARGET = (r: number) => r + 3;
@@ -243,7 +241,8 @@ describe("a round", () => {
     expect(end.targetIndex).toBe(3);
     expect(end.results.map((r: any) => r.points)).toEqual([900, 800, 700]);
     expect(end.players.map((p: any) => p.total)).toEqual([900, 800, 700]);
-    expect(end.feed).toHaveLength(30);
+    expect(end.feed).toBeUndefined(); // only this round's answer is revealed
+    expect(end.target.fileName).toBe("F3.jpg");
   });
 
   it("ends at the 30 s limit with 0 points for anyone who has not found it", async () => {
@@ -291,6 +290,41 @@ describe("a round", () => {
   });
 });
 
+describe("shared feed", () => {
+  it("shows the same images in the same order every round, and greys out past answers", async () => {
+    const s = lobby3();
+    s.send("a", { t: "start", theme: "food" });
+    await s.flush();
+    const first = s.last("a", "prepare");
+    expect(first.done).toEqual([]);
+    for (const id of ["a", "b", "c"]) s.send(id, { t: "ready" });
+    s.advance(GO_DELAY_MS + 1000);
+    for (const id of ["a", "b", "c"]) s.send(id, { t: "tap", index: TARGET(0) });
+    s.advance(BETWEEN_MS);
+    const second = s.last("a", "prepare");
+    expect(second.index).toBe(1);
+    expect(second.feed).toEqual(first.feed);
+    expect(second.done).toEqual([TARGET(0)]);
+    expect(second.target.title).toBe("Item 4");
+  });
+
+  it("ignores taps on an earlier answer: no penalty, no effect", async () => {
+    const s = lobby3();
+    s.send("a", { t: "start", theme: "food" });
+    await s.flush();
+    for (const id of ["a", "b", "c"]) s.send(id, { t: "ready" });
+    s.advance(GO_DELAY_MS + 1000);
+    for (const id of ["a", "b", "c"]) s.send(id, { t: "tap", index: TARGET(0) });
+    s.advance(BETWEEN_MS);
+    for (const id of ["a", "b", "c"]) s.send(id, { t: "ready" });
+    s.advance(GO_DELAY_MS + 1000);
+    s.send("a", { t: "tap", index: TARGET(0) }); // round 1's answer
+    expect(s.msgs("a", "tapped").filter((m: any) => m.index === 1)).toHaveLength(0);
+    s.send("a", { t: "tap", index: TARGET(1) });
+    expect(s.last("a", "tapped")).toMatchObject({ correct: true, penaltyMs: 0 });
+  });
+});
+
 describe("whole game", () => {
   it("plays 5 rounds, then shows final standings and can go again", async () => {
     const s = lobby3();
@@ -305,6 +339,7 @@ describe("whole game", () => {
       s.advance(BETWEEN_MS);
     }
     const fin = s.last("a", "final");
+    expect(fin.feed).toHaveLength(30); // everything is revealed once the race is over
     expect(fin.players.every((p: any) => p.total === 5 * 967)).toBe(true);
 
     s.send("b", { t: "again" });

@@ -163,7 +163,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         return showRoundEnd(m);
       case "final":
         players = m.players;
-        return showFinal();
+        return showFinal(m.feed);
       case "error":
         if (["not_found", "code_taken", "full", "in_progress"].includes(m.code)) {
           message(root, "Can't join that room", m.message, "#/live");
@@ -298,8 +298,13 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       } else img.loading = "lazy";
       img.src = url;
       card.append(img);
+      if (m.done.includes(i)) {
+        card.classList.add("used");
+        card.disabled = true;
+        card.setAttribute("aria-label", "Already an answer");
+      }
       card.addEventListener("click", () => {
-        if (!st.startAt || serverNow() < st.startAt || st.foundMs !== null || st.out) return;
+        if (card.disabled || !st.startAt || serverNow() < st.startAt || st.foundMs !== null || st.out) return;
         if (card.classList.contains("wrong")) return;
         client.send({ t: "tap", index: i });
       });
@@ -411,31 +416,18 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       next.textContent = `${m.index + 1 < m.total ? "Next round" : "Final results"} in ${Math.max(0, Math.ceil((until - serverNow()) / 1000))}s`;
     }, 250);
 
-    // Attribution: every image links to its Commons file page and article.
-    const det = el("details");
-    det.append(el("summary", "", "All images in this round"));
-    const ul = el("ul", "credits");
-    for (const f of m.feed) {
-      const li = el("li");
-      const art = el("a", "", f.title);
-      art.href = `https://en.wikipedia.org/wiki/${encodeURIComponent(f.title.replace(/ /g, "_"))}`;
-      const file = el("a", "", " (image)");
-      file.href = `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(f.fileName.replace(/ /g, "_"))}`;
-      for (const x of [art, file]) {
-        x.target = "_blank";
-        x.rel = "noopener";
-      }
-      li.append(art, file);
-      ul.append(li);
-    }
-    det.append(ul);
-    sheet.append(det);
+    // Attribution for the revealed image.
+    const file = el("a", "note", "Image credit and license");
+    file.href = `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(m.target.fileName.replace(/ /g, "_"))}`;
+    file.target = "_blank";
+    file.rel = "noopener";
+    sheet.append(file);
 
     root.querySelector(".sheet")?.remove();
     (st?.root ?? root).append(sheet);
   }
 
-  function showFinal(): void {
+  function showFinal(feedInfo: { title: string; fileName: string }[]): void {
     stopTicker();
     round = null;
     const host = players.find((p) => p.id === me)?.host ?? false;
@@ -447,6 +439,24 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       li.textContent = `${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${p.nickname}${p.id === me ? " (you)" : ""} — ${p.total}`;
       ol.append(li);
     });
+    const cred = el("details");
+    cred.append(el("summary", "", "All images in this race"));
+    const ul = el("ul", "credits");
+    for (const f of feedInfo) {
+      const li = el("li");
+      const art = el("a", "", f.title);
+      art.href = `https://en.wikipedia.org/wiki/${encodeURIComponent(f.title.replace(/ /g, "_"))}`;
+      const img = el("a", "", " (image)");
+      img.href = `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(f.fileName.replace(/ /g, "_"))}`;
+      for (const x of [art, img]) {
+        x.target = "_blank";
+        x.rel = "noopener";
+      }
+      li.append(art, img);
+      ul.append(li);
+    }
+    cred.append(ul);
+    root.querySelector("#again")!.before(cred);
     const again = root.querySelector("#again")!;
     if (host) {
       const b = el("button", "btn primary", "Play again");

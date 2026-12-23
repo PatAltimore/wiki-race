@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FEED_SIZE, ROUNDS, buildMatch } from "../src/game/match";
+import { FEED_SIZE, ROUNDS, buildMatch, roundView } from "../src/game/match";
 import { scoreForTime } from "../src/game/scoring";
 import type { Candidate } from "../src/wiki/types";
 
@@ -33,23 +33,26 @@ describe("scoreForTime", () => {
 describe("buildMatch", () => {
   const m = buildMatch("animals", pool(60));
 
-  it("has 5 rounds of 30 unique images each", () => {
+  it("has one feed of 30 unique images and 5 rounds", () => {
+    expect(m.feed).toHaveLength(FEED_SIZE);
+    expect(new Set(m.feed.map((c) => c.pageId)).size).toBe(FEED_SIZE);
     expect(m.rounds).toHaveLength(ROUNDS);
-    for (const r of m.rounds) {
-      expect(r.feed).toHaveLength(FEED_SIZE);
-      expect(new Set(r.feed.map((c) => c.pageId)).size).toBe(FEED_SIZE);
-    }
   });
 
-  it("places the target exactly once, at targetIndex", () => {
-    for (const r of m.rounds) {
-      expect(r.feed[r.targetIndex].pageId).toBe(r.target.pageId);
-      expect(r.feed.filter((c) => c.pageId === r.target.pageId)).toHaveLength(1);
-    }
+  it("picks 5 different targets from inside the feed", () => {
+    const idx = m.rounds.map((r) => r.targetIndex);
+    expect(new Set(idx).size).toBe(ROUNDS);
+    for (const i of idx) expect(i).toBeGreaterThanOrEqual(0), expect(i).toBeLessThan(FEED_SIZE);
   });
 
-  it("uses 5 different targets", () => {
-    expect(new Set(m.rounds.map((r) => r.target.pageId)).size).toBe(ROUNDS);
+  it("roundView exposes the target and earlier answers, with the same feed every round", () => {
+    const views = m.rounds.map((_, i) => roundView(m, i));
+    expect(views[0].done).toEqual([]);
+    expect(views[3].done).toEqual(m.rounds.slice(0, 3).map((r) => r.targetIndex));
+    for (const v of views) {
+      expect(v.feed).toBe(m.feed);
+      expect(v.feed[v.targetIndex]).toBe(v.target);
+    }
   });
 
   it("works with the smallest allowed pool", () => {

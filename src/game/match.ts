@@ -12,27 +12,44 @@ export interface RoundResult {
 export const ROUNDS = 5;
 export const FEED_SIZE = 30;
 
+/** One round: which image in the shared feed to find. */
 export interface Round {
-  target: Candidate;
-  /** FEED_SIZE candidates in display order; the target is among them. */
-  feed: Candidate[];
   targetIndex: number;
 }
 
-/** Plain JSON-serializable match, so it can be stored and replayed later. */
+/**
+ * A match shows the same FEED_SIZE images, in the same order, in every round.
+ * Each round's target is one of them, and no image is a target twice, so players can
+ * rule out images that were already answers. Plain JSON, so it can be stored and replayed.
+ */
 export interface Match {
   theme: ThemeId;
+  feed: Candidate[];
   rounds: Round[];
 }
 
-/** Smallest pool that can fill a feed for every round. */
+/** A round with everything the screens need. */
+export interface RoundView {
+  target: Candidate;
+  feed: Candidate[];
+  targetIndex: number;
+  /** Feed indices that were the answer in earlier rounds. */
+  done: number[];
+}
+
+export function roundView(match: Match, i: number): RoundView {
+  const targetIndex = match.rounds[i].targetIndex;
+  return {
+    target: match.feed[targetIndex],
+    feed: match.feed,
+    targetIndex,
+    done: match.rounds.slice(0, i).map((r) => r.targetIndex),
+  };
+}
+
+/** Smallest pool that can fill the feed. */
 export const MIN_POOL = FEED_SIZE;
 
-/**
- * 5 targets, each with 29 decoys from the same pool, shuffled.
- * Decoys may repeat across rounds but never include the round's own target,
- * and never duplicate within a feed.
- */
 export function buildMatch(
   theme: ThemeId,
   pool: readonly Candidate[],
@@ -41,17 +58,10 @@ export function buildMatch(
   if (pool.length < MIN_POOL) {
     throw new Error(`Not enough images (${pool.length}) to build a match; need ${MIN_POOL}.`);
   }
-  const shuffled = shuffle(pool, random);
-  const targets = shuffled.slice(0, ROUNDS);
-  const rounds = targets.map((target): Round => {
-    const decoys = shuffle(
-      pool.filter((c) => c.pageId !== target.pageId),
-      random,
-    ).slice(0, FEED_SIZE - 1);
-    const targetIndex = Math.floor(random() * FEED_SIZE);
-    const feed = [...decoys];
-    feed.splice(targetIndex, 0, target);
-    return { target, feed, targetIndex };
-  });
-  return { theme, rounds };
+  const feed = shuffle(pool, random).slice(0, FEED_SIZE);
+  const order = shuffle(
+    feed.map((_, i) => i),
+    random,
+  ).slice(0, ROUNDS);
+  return { theme, feed, rounds: order.map((targetIndex) => ({ targetIndex })) };
 }

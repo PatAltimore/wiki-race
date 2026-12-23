@@ -2,7 +2,7 @@ import { getClient, THEME_IDS, themeLabel, type ThemeId } from "../wiki/api";
 import { showReveal } from "./reveal";
 import { correctFeedback, wrongFeedback } from "../feedback";
 import { renderShareButton } from "./share";
-import { buildMatch, MIN_POOL, type Match, type Round, type RoundResult } from "../game/match";
+import { buildMatch, MIN_POOL, roundView, type Match, type RoundResult } from "../game/match";
 import {
   ROUND_LIMIT_MS,
   WRONG_PENALTY_MS,
@@ -101,7 +101,7 @@ function playRound(
   results: RoundResult[],
   onFinish: FinishFn,
 ): void {
-  const round: Round = match.rounds[index];
+  const round = roundView(match, index);
   root.innerHTML = `
     <div class="round">
       <header class="target-bar">
@@ -170,9 +170,6 @@ function playRound(
     loading.remove();
     startAt = performance.now();
     requestAnimationFrame(tick);
-    // Warm the cache for the next round while the player scrolls.
-    const next = match.rounds[index + 1];
-    if (next) preloadRound(next);
   };
 
   // Build the feed. The first PRELOAD_COUNT images load eagerly and gate the clock.
@@ -197,8 +194,14 @@ function playRound(
     }
     img.src = c.thumbUrl;
     card.append(img);
+    // Earlier answers: greyed out and not tappable, so players can rule them out.
+    if (round.done.includes(i)) {
+      card.classList.add("used");
+      card.disabled = true;
+      card.setAttribute("aria-label", "Already an answer");
+    }
     card.addEventListener("click", () => {
-      if (!started || ended) return;
+      if (!started || ended || card.disabled) return;
       if (i === round.targetIndex) {
         card.classList.add("correct");
         correctFeedback();
@@ -215,18 +218,6 @@ function playRound(
     feed.append(card);
   });
   setTimeout(startClock, PRELOAD_TIMEOUT_MS);
-}
-
-const preloaded: HTMLImageElement[] = []; // keep references so the browser keeps the images
-
-/** Fetch the first screen of a round's images ahead of time. */
-export function preloadRound(round: Round): void {
-  preloaded.length = 0;
-  for (const c of round.feed.slice(0, PRELOAD_COUNT)) {
-    const img = new Image();
-    img.src = c.thumbUrl;
-    preloaded.push(img);
-  }
 }
 
 function showRoundEnd(
@@ -250,7 +241,7 @@ function showRoundEnd(
       <h2></h2>
       <p class="points"></p>
       <p class="note"></p>
-      <button class="btn primary reveal-btn" type="button">See the images</button>
+      <button class="btn primary reveal-btn" type="button">See the answer</button>
       <button class="btn ghost next-btn" type="button"></button>
     </div>
   `;
@@ -265,7 +256,7 @@ function showRoundEnd(
   panel.querySelector(".next-btn")!.textContent = nextLabel;
   panel.querySelector(".next-btn")!.addEventListener("click", goNext);
   panel.querySelector(".reveal-btn")!.addEventListener("click", () =>
-    showReveal(el, match.rounds[index], nextLabel, goNext),
+    showReveal(el, roundView(match, index), nextLabel, goNext),
   );
   el.append(panel);
 }
@@ -288,10 +279,37 @@ function showSummary(root: HTMLElement, match: Match, results: RoundResult[]): v
     subtitle: themeLabel(match.theme),
     lines: [{ name: "You", total, results }],
   });
+  root.querySelector("#share-slot")!.after(creditsList(match));
   const ol = root.querySelector(".results")!;
   for (const r of results) {
     const li = document.createElement("li");
     li.textContent = `${r.title}: ${r.found ? `${(r.timeMs / 1000).toFixed(1)}s` : "missed"} — ${r.points}`;
     ol.append(li);
   }
+}
+
+/** Every image in the match with links to its article and Commons file page. */
+function creditsList(match: Match): HTMLElement {
+  const det = document.createElement("details");
+  const sum = document.createElement("summary");
+  sum.textContent = "All images in this match";
+  const ul = document.createElement("ul");
+  ul.className = "credits";
+  for (const c of match.feed) {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = `https://en.wikipedia.org/wiki/${encodeURIComponent(c.title.replace(/ /g, "_"))}`;
+    a.textContent = c.title;
+    const f = document.createElement("a");
+    f.href = `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(c.fileName.replace(/ /g, "_"))}`;
+    f.textContent = " (image)";
+    for (const x of [a, f]) {
+      x.target = "_blank";
+      x.rel = "noopener";
+    }
+    li.append(a, f);
+    ul.append(li);
+  }
+  det.append(sum, ul);
+  return det;
 }

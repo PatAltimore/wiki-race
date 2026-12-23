@@ -195,13 +195,14 @@ export class RoomEngine {
       p.out = false;
       p.tapped = new Set();
     }
-    const round = match.rounds[i];
+    const target = match.feed[match.rounds[i].targetIndex];
     this.lastPrepare = {
       t: "prepare",
       index: i,
       total: match.rounds.length,
-      target: { title: round.target.title, description: round.target.description },
-      feed: round.feed.map((c) => c.thumbUrl),
+      target: { title: target.title, description: target.description },
+      feed: match.feed.map((c) => c.thumbUrl),
+      done: this.doneIndices(i),
       limitMs: ROUND_LIMIT_MS,
     };
     this.lastGo = null;
@@ -231,9 +232,11 @@ export class RoomEngine {
   private onTap(id: string, card: unknown): void {
     if (this.phase !== "running") return;
     const p = this.players.get(id)!;
-    const round = this.match!.rounds[this.index];
-    if (!Number.isInteger(card) || (card as number) < 0 || (card as number) >= round.feed.length) return;
+    const match = this.match!;
+    const targetIndex = match.rounds[this.index].targetIndex;
+    if (!Number.isInteger(card) || (card as number) < 0 || (card as number) >= match.feed.length) return;
     const idx = card as number;
+    if (this.doneIndices(this.index).includes(idx)) return; // an earlier answer: no penalty, no effect
     const now = this.deps.now();
     if (now < this.goAt || p.foundMs !== null || p.out || p.tapped.has(idx)) return;
 
@@ -245,7 +248,7 @@ export class RoomEngine {
       return;
     }
     p.tapped.add(idx);
-    if (idx === round.targetIndex) {
+    if (idx === targetIndex) {
       p.foundMs = elapsed;
       this.out(id, { t: "tapped", index: this.index, card: idx, correct: true, penaltyMs: p.penaltyMs, foundMs: elapsed });
     } else {
@@ -269,7 +272,8 @@ export class RoomEngine {
     if (this.phase !== "running") return;
     this.clearTimers();
     const match = this.match!;
-    const round = match.rounds[this.index];
+    const targetIndex = match.rounds[this.index].targetIndex;
+    const target = match.feed[targetIndex];
     const results = [...this.players.values()].map((p) => {
       const found = p.foundMs !== null;
       const points = found ? scoreForTime(p.foundMs!) : 0;
@@ -282,9 +286,8 @@ export class RoomEngine {
       t: "round_end",
       index: this.index,
       total: match.rounds.length,
-      targetIndex: round.targetIndex,
-      target: { title: round.target.title, description: round.target.description },
-      feed: round.feed.map((c) => ({ title: c.title, fileName: c.fileName })),
+      targetIndex,
+      target: { title: target.title, description: target.description, fileName: target.fileName },
       results,
       players: this.infos(),
       nextInMs: BETWEEN_MS,
@@ -328,7 +331,15 @@ export class RoomEngine {
 
   private broadcastLobbyOrFinal(): void {
     const players = this.infos();
-    this.broadcast(this.phase === "final" ? { t: "final", players } : { t: "lobby", players });
+    this.broadcast(
+      this.phase === "final"
+        ? {
+            t: "final",
+            players,
+            feed: (this.match?.feed ?? []).map((c) => ({ title: c.title, fileName: c.fileName })),
+          }
+        : { t: "lobby", players },
+    );
   }
 
   private broadcastProgress(): void {
@@ -352,6 +363,10 @@ export class RoomEngine {
       host: p.id === this.hostId,
       total: p.total,
     }));
+  }
+
+  private doneIndices(round: number): number[] {
+    return this.match ? this.match.rounds.slice(0, round).map((r) => r.targetIndex) : [];
   }
 
   private fail(id: string, code: ErrorCode, message: string): void {
