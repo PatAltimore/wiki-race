@@ -26,6 +26,7 @@ export type FinishFn = (match: Match, results: RoundResult[]) => void;
 export { pickTheme };
 
 export function renderPlay(root: HTMLElement): void {
+  stopMusic(); // e.g. "Change theme" from the results screen
   pickTheme(root, "Pick a theme", "#/", (theme, mode) => runSolo(root, theme, mode));
 }
 
@@ -399,6 +400,7 @@ function showSummary(
   playAgain: () => void,
 ): void {
   const total = results.reduce((s, r) => s + r.points, 0);
+  playMusic("final", 400);
   root.innerHTML = `
     <main class="screen">
       <h1>Match over</h1>
