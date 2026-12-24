@@ -175,13 +175,14 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         players = m.players;
         return showLobby();
       case "building":
-        stopMusic();
+        playMusic("scroll"); // the scroll music starts while the race is being built
         gameTheme = m.theme;
         gameMode = m.mode;
         gain = null;
         return showBuilding(m.theme);
       case "prepare":
-        stopMusic();
+        if (m.index === 0) playMusic("scroll"); // keeps playing through the image loading
+        else stopMusic();
         return showPrepare(m);
       case "go":
         return onGo(m.startAt, m.limitMs, m.previewMs ?? 0);
@@ -447,6 +448,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     // Round 1: scroll through every image first (category on screen), then the countdown.
     const previewEnd = startAt - 3000;
     const previewed = previewMs > 0 && serverNow() < previewEnd - 500;
+    if (!previewed) stopMusic(); // late joiner or no preview: no scroll, no scroll music
     if (previewed) {
       playMusic("scroll");
       imagePreview({

@@ -129,6 +129,7 @@ function playRound(
   el.querySelector(".target-title")!.textContent = round.target.title;
   el.querySelector(".cd-round")!.textContent = `Round ${index + 1} of ${match.rounds.length}`;
   el.querySelector(".cd-title")!.textContent = round.target.title;
+  if (index === 0) playMusic("scroll"); // starts while the images load, before the scroll
   if (index === 0) el.querySelector(".countdown")!.classList.add("first"); // round 1: title stays hidden until the preview is over
 
   // Score, streak and round dots: always visible, so the match feels like it's going somewhere.
