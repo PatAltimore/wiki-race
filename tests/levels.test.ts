@@ -149,7 +149,7 @@ describe("lookalike pools", () => {
 });
 
 import { gridLayout } from "../src/game/levels";
-import { GRID_MAX_MISSES, scoreForGrid } from "../src/game/scoring";
+import { GRID_MAX_MISSES, gridTimeShare, scoreForGrid } from "../src/game/scoring";
 import { buildGridMatch, gridPoolNeeded } from "../src/game/grid";
 import { ROUNDS } from "../src/game/match";
 
@@ -157,11 +157,20 @@ describe("grid style", () => {
   const cand = (i: number) => ({ pageId: i, title: `T${i}`, description: "", thumbUrl: `u${i}`, width: 1, height: 1, fileName: `f${i}.jpg` });
   const pool = Array.from({ length: 60 }, (_, i) => cand(i));
 
-  it("scores 1000 first try, minus 25% per miss, 0 when out", () => {
-    expect([0, 1, 2, 3, 4].map((m) => scoreForGrid(m, false))).toEqual([1000, 750, 500, 250, 0]);
+  it("is worth full points inside a second, falling linearly to 0 at 30 s", () => {
+    expect([0, 500, 1000].map((ms) => scoreForGrid(0, false, ms))).toEqual([1000, 1000, 1000]);
+    expect(scoreForGrid(0, false, 15_500)).toBe(500); // halfway between 1 s and 30 s
+    expect(scoreForGrid(0, false, 30_000)).toBe(0);
+    expect(scoreForGrid(0, false, 45_000)).toBe(0);
+    expect(gridTimeShare(1_000)).toBe(1);
+  });
+
+  it("takes 25% off per miss on top of the time, and four misses mean 0", () => {
+    expect([0, 1, 2, 3, 4].map((m) => scoreForGrid(m, false, 500))).toEqual([1000, 750, 500, 250, 0]);
     expect(GRID_MAX_MISSES).toBe(4);
-    expect(scoreForGrid(1, true)).toBe(563); // 750 x 0.75
-    expect(scoreForGrid(4, true)).toBe(0);
+    expect(scoreForGrid(1, false, 15_500)).toBe(375); // 500 x 0.75
+    expect(scoreForGrid(1, true, 500)).toBe(563); // 750 x 0.75 hint
+    expect(scoreForGrid(4, true, 500)).toBe(0);
   });
 
   it("sizes boards per mode and fits them to rows and columns", () => {

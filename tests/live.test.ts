@@ -568,9 +568,9 @@ describe("grid style", () => {
     expect(next.feed[0]).toBe("https://upload.wikimedia.org/6.jpg"); // board 2 starts at picture 6
   });
 
-  it("takes 25% per miss instead of time, and four misses put you out", async () => {
+  it("takes 25% per miss, scores by time too, and four misses put you out", async () => {
     const s = await gridGame();
-    s.advance(GO_DELAY_MS + 2000);
+    s.advance(GO_DELAY_MS + 1000); // inside the first second: full time points
     const wrong = [0, 1, 2, 3, 4, 5].filter((i) => i !== GT(0));
     s.send("a", { t: "tap", index: wrong[0] });
     expect(s.last("a", "tapped")).toMatchObject({ correct: false, penaltyMs: 0 });
@@ -582,5 +582,31 @@ describe("grid style", () => {
     const end = s.last("a", "round_end");
     expect(end.results.find((r: any) => r.id === "a")).toMatchObject({ found: true, points: 750, wrong: 1 });
     expect(end.results.find((r: any) => r.id === "b")).toMatchObject({ found: false, points: 0, wrong: 4 });
+  });
+});
+
+describe("grid style timing", () => {
+  it("scores less the longer a correct tap takes", async () => {
+    const mk = () => ({
+      theme: "food",
+      mode: "normal",
+      feed: Array.from({ length: 12 }, (_, i) => cand(i)),
+      rounds: Array.from({ length: 5 }, (_, r) => ({
+        target: cand(r),
+        options: Array.from({ length: 6 }, (_, k) => cand(k)),
+        targetIndex: 2,
+      })),
+    }) as never;
+    const s = setup({ build: async () => mk() } as never);
+    s.join("a", true);
+    s.join("b");
+    s.send("a", { t: "start", theme: "food", style: "grid" });
+    await s.flush();
+    for (const id of ["a", "b"]) s.send(id, { t: "ready" });
+    s.advance(GO_DELAY_MS + 15_500);
+    s.send("a", { t: "tap", index: 2 }); // 15.5 s: halfway down
+    s.send("b", { t: "tap", index: 2 });
+    const end = s.last("a", "round_end");
+    expect(end.results.map((r: any) => r.points)).toEqual([500, 500]);
   });
 });

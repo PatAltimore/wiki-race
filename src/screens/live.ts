@@ -524,6 +524,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         lowTimeFeedback();
       }
       st.timer.textContent = secs(shown);
+      if (gameStyle === "grid" && st.foundMs == null && !st.out) updateWorth(st);
       paintTimer(st.timer, st.root.querySelector<HTMLElement>(".timebar-top div"), shown, st.limitMs);
       ticker = requestAnimationFrame(tick);
     };
@@ -569,8 +570,11 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     const b = st.root.querySelector<HTMLElement>(".worth b");
     if (!b) return;
     const hinted = !!st.root.querySelector(".hint-btn.used");
-    b.textContent = scoreForGrid(st.misses, hinted).toLocaleString();
-    st.root.querySelector(".worth")!.classList.toggle("low", st.misses >= 2);
+    // Falls with the clock (full in the first second, 0 at the limit) and 25% per miss.
+    const run = st.foundMs ?? (st.startAt == null ? 0 : Math.max(0, serverNow() - st.startAt));
+    const w = scoreForGrid(st.misses, hinted, run);
+    b.textContent = w.toLocaleString();
+    st.root.querySelector(".worth")!.classList.toggle("low", w < 500);
   }
 
   function updateChips(): void {

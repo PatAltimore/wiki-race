@@ -378,7 +378,7 @@ export class RoomEngine {
     const target = this.roundFeed(this.index)[targetIndex];
     const results = [...this.players.values()].map((p) => {
       const found = p.foundMs !== null;
-      const points = !found ? 0 : this.style === "grid" ? scoreForGrid(p.wrong, p.hinted) : scoreForRound(p.foundMs!, p.hinted);
+      const points = !found ? 0 : this.style === "grid" ? scoreForGrid(p.wrong, p.hinted, p.foundMs!) : scoreForRound(p.foundMs!, p.hinted);
       p.total += points;
       return { id: p.id, found, timeMs: p.foundMs ?? ROUND_LIMIT_MS, points, hinted: p.hinted, wrong: p.wrong };
     });

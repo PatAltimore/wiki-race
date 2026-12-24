@@ -5,11 +5,11 @@ import { gridLayout, type Mode } from "../game/levels";
 import { awardXp } from "../game/progress";
 import { buildGridMatch, gridPoolNeeded, type GridMatch } from "../game/grid";
 import type { RoundResult } from "../game/match";
-import { GRID_MAX_MISSES, MAX_POINTS, gridValue, scoreForGrid } from "../game/scoring";
+import { GRID_MAX_MISSES, MAX_POINTS, ROUND_LIMIT_MS, gridValue, scoreForGrid } from "../game/scoring";
 import { showReveal } from "./reveal";
 import { showSummary } from "./play";
 import { correctFeedback, playMusic, stopMusic, wrongFeedback, winFeedback } from "../feedback";
-import { confetti, countUp, flash, floatText, nudgeHint, rating, replay } from "../animate";
+import { confetti, countUp, flash, floatText, nudgeHint, paintTimer, rating, replay } from "../animate";
 
 /** Start the round anyway after this long, so one slow image cannot stall it. */
 const PRELOAD_TIMEOUT_MS = 6000;
@@ -27,7 +27,13 @@ function runGrid(root: HTMLElement, theme: ThemeId, mode: Mode): void {
       change: () => renderPlayGrid(root),
       styleLabel: "Grid style",
       line: (r) =>
-        `${r.title}: ${r.found ? (r.wrongTaps ? `${r.wrongTaps} wrong` : "first try") : "out"} — ${r.points}`,
+        `${r.title}: ${
+          r.found
+            ? `${(r.timeMs / 1000).toFixed(1)}s${r.wrongTaps ? `, ${r.wrongTaps} wrong` : ""}`
+            : r.wrongTaps >= GRID_MAX_MISSES
+              ? "out"
+              : "time's up"
+        } — ${r.points}`,
     });
   });
 }
@@ -83,6 +89,7 @@ function playRound(root: HTMLElement, match: GridMatch, index: number, results: 
           <span class="pips" title="Misses left before you're out"></span>
           <span class="dots"></span>
         </div>
+        <div class="timebar-top"><div></div></div>
       </header>
       <div class="feed grid pre">
         <div class="grid-loading">Loading images…</div>
@@ -105,17 +112,21 @@ function playRound(root: HTMLElement, match: GridMatch, index: number, results: 
     d.className = i < results.length ? (results[i].found ? "won" : "lost") : i === index ? "now" : "";
     dots.append(d);
   }
-  const showWorth = (misses: number, hinted: boolean) => {
-    worthB.textContent = scoreForGrid(misses, hinted).toLocaleString();
-    el.querySelector(".worth")!.classList.toggle("low", misses >= 2);
-  };
-  showWorth(0, false);
-
   let started = false;
   let ended = false;
   let startAt = 0;
   let misses = 0;
   let hinted = false;
+  const elapsed = () => (started ? performance.now() - startAt : 0);
+  /** What a right answer is worth at this moment: it falls with the clock and with every miss. */
+  const worthNow = () => scoreForGrid(misses, hinted, elapsed());
+  const showWorth = () => {
+    const w = worthNow();
+    worthB.textContent = w.toLocaleString();
+    el.querySelector(".worth")!.classList.toggle("low", w < MAX_POINTS / 2);
+  };
+  showWorth();
+  const timeBar = el.querySelector<HTMLElement>(".timebar-top div")!;
 
   const feed = el.querySelector<HTMLElement>(".feed")!;
   feed.style.setProperty("--cols", String(cols));
@@ -131,21 +142,25 @@ function playRound(root: HTMLElement, match: GridMatch, index: number, results: 
       hinted = true; // once revealed, the cost applies even if you hide it again
       hintEl.hidden = !hintEl.hidden;
       hintBtn.classList.add("used");
-      showWorth(misses, true);
+      showWorth();
     });
   } else hintBtn.hidden = true;
 
   const tick = () => {
     if (ended || !root.contains(el)) return;
-    timerEl.textContent = ((performance.now() - startAt) / 1000).toFixed(1);
+    const e = Math.min(elapsed(), ROUND_LIMIT_MS);
+    timerEl.textContent = (e / 1000).toFixed(1);
+    paintTimer(timerEl, timeBar, e, ROUND_LIMIT_MS);
+    showWorth();
+    if (e >= ROUND_LIMIT_MS) return finish(false); // time's up: nothing left to win
     requestAnimationFrame(tick);
   };
 
   const finish = (found: boolean) => {
     if (ended) return;
     ended = true;
-    const timeMs = performance.now() - startAt;
-    const points = found ? scoreForGrid(misses, hinted) : 0;
+    const timeMs = Math.min(elapsed(), ROUND_LIMIT_MS);
+    const points = found ? scoreForGrid(misses, hinted, timeMs) : 0;
     timerEl.textContent = (timeMs / 1000).toFixed(1);
     feed.classList.add("done");
     const result: RoundResult = { title: round.target.title, found, timeMs, wrongTaps: misses, points, hinted };
@@ -197,7 +212,7 @@ function playRound(root: HTMLElement, match: GridMatch, index: number, results: 
         tile.classList.add("correct");
         correctFeedback();
         const r = tile.getBoundingClientRect();
-        floatText(el, `+${scoreForGrid(misses, hinted)}`, r.left + r.width / 2, r.top + r.height / 2, "big");
+        floatText(el, `+${scoreForGrid(misses, hinted, elapsed())}`, r.left + r.width / 2, r.top + r.height / 2, "big");
         flash(el, "ok");
         finish(true);
       } else if (!tile.classList.contains("wrong")) {
@@ -208,7 +223,7 @@ function playRound(root: HTMLElement, match: GridMatch, index: number, results: 
         floatText(el, "−25%", ev.clientX, ev.clientY, "bad");
         flash(el, "bad");
         pips.children[misses - 1]?.classList.add("gone");
-        showWorth(misses, hinted);
+        showWorth();
         replay(el.querySelector(".worth")!, "bump");
         nudgeHint(hintBtn);
         if (misses >= GRID_MAX_MISSES) finish(false); // 100% penalty: out for the round
@@ -246,14 +261,15 @@ function showRoundEnd(
       <button class="btn ghost next-btn" type="button"></button>
     </div>
   `;
-  panel.querySelector("h2")!.textContent = last.found ? "Found it!" : "Out for this round";
-  panel.querySelector(".rating")!.textContent = last.found ? rating(last.points, true) : "Out of guesses";
+  const timedOut = !last.found && last.wrongTaps < GRID_MAX_MISSES;
+  panel.querySelector("h2")!.textContent = last.found ? "Found it!" : timedOut ? "Time's up" : "Out for this round";
+  panel.querySelector(".rating")!.textContent = last.found ? rating(last.points, true) : timedOut ? "Too slow!" : "Out of guesses";
   panel.querySelector(".points")!.textContent = "+0";
   panel.querySelector<HTMLElement>(".timebar div")!.style.width = `${Math.round((last.points / MAX_POINTS) * 100)}%`;
   const penalty = Math.min(100, Math.round((1 - gridValue(last.wrongTaps)) * 100));
   panel.querySelector(".note")!.textContent =
     `${last.title} · ${(last.timeMs / 1000).toFixed(1)}s` +
-    (last.wrongTaps ? ` · ${last.wrongTaps} wrong (−${penalty}%)` : " · first try") +
+    (last.wrongTaps ? ` · ${last.wrongTaps} wrong (−${penalty}%)` : last.found ? " · first try" : "") +
     (last.hinted ? " · hint −25%" : "");
   const goNext = () => (isLast ? onFinish(match, results) : playRound(root, match, index + 1, results, onFinish));
   const nextLabel = isLast ? "See results" : "Next round";
