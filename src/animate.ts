@@ -89,11 +89,15 @@ export function imagePreview(o: ImagePreview): void {
   };
   const banner = document.createElement("div");
   banner.className = "preview-banner";
-  banner.append(mk("", "Category"), mk("", o.category, "strong"), mk("", `${o.count} images`, "small"));
+  const plate = document.createElement("div");
+  plate.className = "plate";
+  plate.append(mk("", "Category"), mk("", o.category, "strong"), mk("", `${o.count} images`, "small"));
+  banner.append(plate);
   o.host.append(banner);
   o.overlay.classList.add("peek");
   o.feed.classList.remove("pre");
   o.feed.classList.add("previewing");
+  o.host.classList.add("previewing-round"); // hides the target title: it would give round 1 away
   let done = false;
   const finish = () => {
     if (done) return;
@@ -101,6 +105,7 @@ export function imagePreview(o: ImagePreview): void {
     window.scrollTo(0, 0);
     banner.remove();
     o.feed.classList.remove("previewing");
+    o.host.classList.remove("previewing-round");
     o.overlay.classList.remove("peek");
     o.onDone?.();
   };

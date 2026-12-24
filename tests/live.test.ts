@@ -217,9 +217,9 @@ describe("a round", () => {
   });
 
   it("previews the images before round 1 only, scaled to the feed size", async () => {
-    expect(previewMsFor(5)).toBe(7500);
-    expect(previewMsFor(30)).toBe(10_800);
-    expect(previewMsFor(100)).toBe(18_000);
+    expect(previewMsFor(5)).toBe(10_000);
+    expect(previewMsFor(30)).toBe(14_400);
+    expect(previewMsFor(100)).toBe(24_000);
     const s = lobby3();
     await startGame(s);
     s.advance(FIRST + 1000);
