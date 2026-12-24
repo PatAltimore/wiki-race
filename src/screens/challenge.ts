@@ -13,7 +13,7 @@ import {
   type Challenge,
 } from "../challenges/model";
 import { renderShareButton } from "./share";
-import { escapeHtml } from "../wiki/custom";
+import { escapeHtml } from "../html";
 import { xpGainBox } from "./xp";
 import { awardXp, type XpGain } from "../game/progress";
 import { getMode, type Mode } from "../game/levels";

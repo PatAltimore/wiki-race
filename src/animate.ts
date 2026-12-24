@@ -123,3 +123,12 @@ export function imagePreview(o: ImagePreview): void {
   window.setTimeout(() => o.alive() && finish(), o.ms);
   requestAnimationFrame(step);
 }
+
+/** A quick coloured flash over the screen: green for a find, red for a miss. */
+export function flash(host: HTMLElement, kind: "ok" | "bad"): void {
+  if (reducedMotion()) return;
+  const f = document.createElement("div");
+  f.className = `flash-${kind}`;
+  host.append(f);
+  setTimeout(() => f.remove(), 450);
+}

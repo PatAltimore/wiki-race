@@ -1,4 +1,4 @@
-import { escapeHtml, isCustomTheme } from "../wiki/custom";
+import { escapeHtml } from "../html";
 import { getClient, themeLabel, type ThemeId } from "../wiki/api";
 import { pickTheme } from "./picker";
 import { getMode, type Mode } from "../game/levels";
@@ -6,7 +6,7 @@ import { awardXp, type XpGain } from "../game/progress";
 import { xpGainBox } from "./xp";
 import { showReveal } from "./reveal";
 import { correctFeedback, goFeedback, tickFeedback, wrongFeedback, winFeedback } from "../feedback";
-import { confetti, countUp, floatText, imagePreview, rating, replay } from "../animate";
+import { confetti, countUp, flash, floatText, imagePreview, rating, replay } from "../animate";
 import { previewMsFor } from "../game/preview";
 import { renderShareButton } from "./share";
 import { buildMatch, roundView, type Match, type RoundResult } from "../game/match";
@@ -67,8 +67,7 @@ async function startMatch(
     </main>
   `;
   try {
-    // Custom categories can be small, so they only need to fill the feed.
-    const spare = mode.lookalikes || isCustomTheme(theme) ? 0 : 10;
+    const spare = mode.lookalikes ? 0 : 10;
     const pool = await getClient().fetchPool(theme, mode.feedSize + spare, mode.lookalikes);
     if (!root.querySelector(".center")) return; // user navigated away
     const match = buildMatch(theme, pool, Math.random, mode.id);
@@ -108,6 +107,11 @@ function playRound(
           <span class="timer">0.0</span>
         </div>
         <p class="hint" hidden></p>
+        <div class="hud">
+          <span class="chip score">Score <b>0</b></span>
+          <span class="chip streak" hidden>🔥 <b></b></span>
+          <span class="dots"></span>
+        </div>
       </header>
       <div class="feed"></div>
       <div class="overlay countdown">
@@ -124,6 +128,25 @@ function playRound(
   el.querySelector(".target-title")!.textContent = round.target.title;
   el.querySelector(".cd-round")!.textContent = `Round ${index + 1} of ${match.rounds.length}`;
   el.querySelector(".cd-title")!.textContent = round.target.title;
+
+  // Score, streak and round dots: always visible, so the match feels like it's going somewhere.
+  const prevTotal = results.reduce((s, r) => s + r.points, 0);
+  let streak = 0;
+  for (let i = results.length - 1; i >= 0 && results[i].found; i--) streak++;
+  const scoreB = el.querySelector<HTMLElement>(".score b")!;
+  const streakChip = el.querySelector<HTMLElement>(".streak")!;
+  scoreB.textContent = prevTotal.toLocaleString();
+  const showStreak = (n: number) => {
+    streakChip.hidden = n < 2;
+    streakChip.querySelector("b")!.textContent = `×${n}`;
+  };
+  showStreak(streak);
+  const dots = el.querySelector<HTMLElement>(".dots")!;
+  for (let i = 0; i < match.rounds.length; i++) {
+    const d = document.createElement("i");
+    d.className = i < results.length ? (results[i].found ? "won" : "lost") : i === index ? "now" : "";
+    dots.append(d);
+  }
 
   const hintBtn = el.querySelector<HTMLButtonElement>(".hint-btn")!;
   const hintEl = el.querySelector<HTMLElement>(".hint")!;
@@ -164,7 +187,18 @@ function playRound(
     const points = found ? scoreForRound(timeMs, hinted) : 0;
     timerEl.textContent = (timeMs / 1000).toFixed(1);
     feed.classList.add("done");
+    el.classList.remove("urgent");
     const result: RoundResult = { title: round.target.title, found, timeMs, wrongTaps, points, hinted };
+    // Score counts up in the header, the streak and dot react.
+    const scoreChip = scoreB.parentElement!;
+    countUp((n) => (scoreB.textContent = (prevTotal + n).toLocaleString()), points, 700);
+    replay(scoreChip, "bump");
+    dots.children[index]?.classList.remove("now");
+    dots.children[index]?.classList.add(found ? "won" : "lost", "pop");
+    if (found) {
+      showStreak(streak + 1);
+      if (streak + 1 >= 2) replay(streakChip, "bump");
+    } else showStreak(0);
     showRoundEnd(root, el, match, index, [...results, result], onFinish);
   };
 
@@ -172,7 +206,10 @@ function playRound(
     if (ended || !root.contains(el)) return; // finished, or user left the screen
     const e = elapsed();
     timerEl.textContent = (Math.min(e, ROUND_LIMIT_MS) / 1000).toFixed(1);
-    if (e >= ROUND_LIMIT_MS - 5000) timerEl.classList.add("low"); // last 5 seconds
+    if (e >= ROUND_LIMIT_MS - 5000) {
+      timerEl.classList.add("low"); // last 5 seconds
+      el.classList.add("urgent"); // red pulsing edges
+    }
     if (e >= ROUND_LIMIT_MS) return finish(false);
     requestAnimationFrame(tick);
   };
@@ -266,6 +303,10 @@ function playRound(
       if (i === round.targetIndex) {
         card.classList.add("correct");
         correctFeedback();
+        const r = card.getBoundingClientRect();
+        const pts = scoreForRound(Math.min(elapsed(), ROUND_LIMIT_MS), hinted);
+        floatText(el, `+${pts}`, r.left + r.width / 2, r.top + r.height / 2, "big");
+        flash(el, "ok");
         finish(true);
       } else if (!card.classList.contains("wrong")) {
         card.classList.add("wrong", "shake");
@@ -273,6 +314,8 @@ function playRound(
         penaltyMs += WRONG_PENALTY_MS;
         wrongFeedback();
         floatText(el, `+${WRONG_PENALTY_MS / 1000}s`, ev.clientX, ev.clientY, "bad");
+        flash(el, "bad");
+        replay(feed, "hit");
         timerEl.classList.add("penalty");
         setTimeout(() => timerEl.classList.remove("penalty"), 400);
       }

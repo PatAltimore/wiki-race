@@ -1,5 +1,3 @@
-import { isCustomTheme } from "../wiki/custom";
-
 /** Difficulty modes, unlocked by theme level. Pure data and math: no DOM, no storage. */
 
 export type ModeId = "easy" | "normal" | "hard" | "expert" | "master" | "lookalikes";
@@ -68,6 +66,6 @@ export function xpForMatch(totalPoints: number, mode: Mode): number {
 
 /** Modes a player at this theme level may choose. Lookalikes also needs a themed pool. */
 export function isUnlocked(mode: Mode, level: number, theme: string): boolean {
-  if (mode.lookalikes && (theme === "chaos" || isCustomTheme(theme))) return false;
+  if (mode.lookalikes && theme === "chaos") return false;
   return level >= mode.minLevel;
 }

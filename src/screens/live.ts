@@ -10,7 +10,6 @@ import {
   type Wire,
 } from "../live/protocol";
 import { THEME_IDS, themeLabel, type ThemeId } from "../wiki/api";
-import { customId } from "../wiki/custom";
 import { MODES, isUnlocked } from "../game/levels";
 import { awardXp, levelOf, type XpGain } from "../game/progress";
 import { xpGainBox } from "./xp";
@@ -122,7 +121,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
   let gain: XpGain | null = null;
   // The host's picks. The lobby is redrawn whenever a player joins or leaves, so the
   // picks live here rather than in the form, or each join would reset them.
-  const pick = { theme: "", cat: "", mode: "normal", typing: false };
+  const pick = { theme: "", mode: "normal" };
 
   const serverNow = () => Date.now() + offset;
   const nameOf = (id: string) => players.find((p) => p.id === id)?.nickname ?? "?";
@@ -279,14 +278,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     if (host) {
       const sel = el("select", "input");
       for (const id of THEME_IDS) sel.append(new Option(themeLabel(id) + (id === "chaos" ? " (unfiltered)" : ""), id));
-      sel.append(new Option("Custom category…", "custom"));
-      const catIn = el("input", "input");
-      catIn.placeholder = "Wikipedia category, e.g. Castles in Wales";
-      catIn.maxLength = 100;
       if (pick.theme && [...sel.options].some((o) => o.value === pick.theme)) sel.value = pick.theme;
-      catIn.value = pick.cat;
-      catIn.hidden = sel.value !== "custom";
-      const themeValue = () => (sel.value === "custom" ? (customId(catIn.value) ?? "") : sel.value);
       const modeSel = el("select", "input");
       // Only difficulties your own level for the chosen theme has unlocked can be picked.
       const fillModes = () => {
@@ -294,7 +286,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         const prev = modeSel.value || modeSel.dataset.want || "normal";
         modeSel.replaceChildren();
         for (const m of MODES) {
-          const open = isUnlocked(m, level, sel.value === "custom" ? "cat:x" : sel.value);
+          const open = isUnlocked(m, level, sel.value);
           const o = new Option(open ? `${m.label} · ${m.blurb}` : `${m.label} (locked)`, m.id);
           o.disabled = !open;
           modeSel.append(o);
@@ -304,45 +296,21 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       };
       sel.addEventListener("change", () => {
         pick.theme = sel.value;
-        catIn.hidden = sel.value !== "custom";
-        if (sel.value === "custom") catIn.focus();
         fillModes();
       });
-      catIn.addEventListener("input", () => {
-        pick.cat = catIn.value;
-        fillModes();
-      });
-      catIn.addEventListener("focus", () => (pick.typing = true));
-      catIn.addEventListener("blur", () => (pick.typing = false));
       modeSel.addEventListener("change", () => (pick.mode = modeSel.value));
-      // Show the saved difficulty again after the lobby is redrawn.
+      // Show the saved picks again after the lobby is redrawn (it is, whenever someone joins).
       modeSel.dataset.want = pick.mode;
       fillModes();
       const lv = el("p", "note");
-      const showLv = () =>
-        (lv.textContent =
-          sel.value === "custom"
-            ? `Your custom category level: ${levelOf("custom")}`
-            : `Your ${themeLabel(sel.value as ThemeId)} level: ${levelOf(sel.value)}`);
+      const showLv = () => (lv.textContent = `Your ${themeLabel(sel.value as ThemeId)} level: ${levelOf(sel.value)}`);
       sel.addEventListener("change", showLv);
       showLv();
       const go = el("button", "btn primary", "Start race");
       go.type = "button";
       go.disabled = players.filter((p) => p.connected).length < MIN_PLAYERS;
-      go.addEventListener("click", () => {
-        const theme = themeValue();
-        if (!theme) {
-          catIn.focus();
-          lv.textContent = "Type a Wikipedia category name first.";
-          return;
-        }
-        client.send({ t: "start", theme, mode: modeSel.value });
-      });
-      hc.append(sel, catIn, modeSel, lv, go);
-      if (pick.typing && !catIn.hidden) {
-        catIn.focus(); // keep typing through a join
-        catIn.setSelectionRange(catIn.value.length, catIn.value.length);
-      }
+      go.addEventListener("click", () => client.send({ t: "start", theme: sel.value, mode: modeSel.value }));
+      hc.append(sel, modeSel, lv, go);
       if (players.filter((p) => p.connected).length < MIN_PLAYERS) hc.append(el("p", "note", `Waiting for at least ${MIN_PLAYERS} players…`));
     } else {
       hc.append(el("p", "note", "Waiting for the host to start…"));
@@ -544,6 +512,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
   function updateChips(): void {
     const st = round;
     if (!st) return;
+    const before = new Map([...st.chips.children].map((c) => [(c as HTMLElement).dataset.id, c.textContent]));
     st.chips.replaceChildren();
     const list = players.length ? players : progress.map((p) => ({ id: p.id, nickname: nameOf(p.id) }) as PlayerInfo);
     for (const p of list) {
@@ -556,6 +525,8 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       } else if (pr?.out) text = "out";
       else if (pr && pr.wrong) text = `✗${pr.wrong}`;
       const chip = el("span", cls + (p.id === me ? " me" : ""), `${p.nickname} ${text}`);
+      chip.dataset.id = p.id;
+      if (before.size && before.get(p.id) !== chip.textContent) chip.classList.add("pop"); // something changed
       st.chips.append(chip);
     }
   }
@@ -587,16 +558,17 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     const table = el("table", "versus");
     table.innerHTML = `<thead><tr><th>Player</th><th>Time</th><th>Round</th><th>Total</th></tr></thead><tbody></tbody>`;
     const ranked = [...m.results].sort((x, y) => y.points - x.points);
-    for (const r of ranked) {
+    ranked.forEach((r, rank) => {
       const p = m.players.find((x) => x.id === r.id);
       const tr = el("tr");
+      tr.style.setProperty("--i", String(rank));
       const th = el("th", "", (p?.nickname ?? "?") + (r.id === me ? " (you)" : ""));
       const time = el("td", "", r.found ? `${secs(r.timeMs)}s` : "missed");
       const pts = el("td", r.points ? "win" : "", `+${r.points}${r.hinted ? " (hint)" : ""}`);
       const tot = el("td", "", String(p?.total ?? 0));
       tr.append(th, time, pts, tot);
       table.tBodies[0].append(tr);
-    }
+    });
     sheet.append(table);
     const next = el("p", "note", m.index + 1 < m.total ? "Next round in…" : "Final results in…");
     sheet.append(next);
@@ -626,6 +598,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     const ol = root.querySelector(".standings")!;
     sorted.forEach((p, i) => {
       const li = el("li", p.id === me ? "me" : "");
+      li.style.setProperty("--i", String(sorted.length - 1 - i)); // last place first, winner last
       li.textContent = `${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${p.nickname}${p.id === me ? " (you)" : ""} — ${p.total}`;
       ol.append(li);
     });

@@ -262,8 +262,6 @@ select.input { appearance: auto; }
 .cols-3 .card { padding: 2px; }
 .cols-2 .card.used::after, .cols-3 .card.used::after { content: "✓"; padding: 0 0.3rem; }
 
-.custom-cat { margin-top: 1.2rem; display: grid; gap: .5rem; }
-.custom-cat label { font-family: Georgia, "Linux Libertine", serif; font-size: 1.1rem; }
 
 /* ---- game feel: motion ---- */
 .screen { animation: screenIn 0.32s ease-out backwards; }
@@ -370,3 +368,84 @@ select.input { appearance: auto; }
 .preview-banner strong { font-family: var(--serif); font-weight: 400; font-size: clamp(2rem, 9vw, 3.2rem); line-height: 1.1; color: #000; overflow-wrap: anywhere; }
 .preview-banner small { color: var(--muted); font-size: 0.95rem; }
 .previewing-round .target-bar { visibility: hidden; }
+
+/* ===== game feel, round 2: a livelier, more game-like look ===== */
+
+/* Drifting colour behind everything; the white panels float over it. */
+body { background: linear-gradient(120deg, #dbeafe, #e0f2fe, #ede9fe, #dcfce7, #dbeafe); background-size: 400% 400%; animation: drift 24s ease-in-out infinite; }
+html { background: #dbeafe; }
+@keyframes drift { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+body::before, body::after {
+  content: ""; position: fixed; z-index: -1; pointer-events: none; border-radius: 50%; opacity: 0.55; filter: blur(2px);
+}
+body::before { width: 22rem; height: 22rem; left: -8rem; top: 12vh; background: radial-gradient(circle, #bfdbfe, transparent 70%); animation: floatA 18s ease-in-out infinite; }
+body::after { width: 26rem; height: 26rem; right: -10rem; bottom: 4vh; background: radial-gradient(circle, #ddd6fe, transparent 70%); animation: floatB 22s ease-in-out infinite; }
+@keyframes floatA { 50% { transform: translate(6rem, -4rem) scale(1.2); } }
+@keyframes floatB { 50% { transform: translate(-5rem, 5rem) scale(1.15); } }
+
+/* Home: bouncing title, breathing Play button, lifting boxes */
+.bounce-title { display: flex; flex-wrap: wrap; }
+.bounce-title span { display: inline-block; animation: letterIn 0.7s cubic-bezier(0.2, 1.8, 0.4, 1) both; animation-delay: calc(var(--i) * 70ms); }
+.bounce-title:hover span { animation: letterHop 0.5s ease-in-out; animation-delay: calc(var(--i) * 40ms); }
+@keyframes letterIn { from { transform: translateY(-1.4em) scale(0.4); opacity: 0; } }
+@keyframes letterHop { 40% { transform: translateY(-0.35em); } }
+.home .btn.primary { animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18), 0 0 0 0 rgba(51, 102, 204, 0.45); } 50% { box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18), 0 0 0 10px rgba(51, 102, 204, 0); } }
+.mp-box { transition: transform 0.18s, box-shadow 0.18s; }
+.mp-box:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12); }
+.btn:not(:disabled):hover { transform: translateY(-1px); }
+
+/* Theme and difficulty tiles */
+.icon { display: inline-block; margin-right: 0.5rem; font-size: 1.25em; transition: transform 0.25s cubic-bezier(0.2, 1.8, 0.4, 1); }
+.theme-btn:hover .icon, .mode-btn:hover .icon { transform: scale(1.35) rotate(-10deg); }
+.theme-btn, .mode-btn { transition: transform 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s; }
+.theme-btn:not(:disabled):hover, .mode-btn:not(:disabled):hover { transform: translateX(4px); box-shadow: -4px 0 0 var(--accent); }
+.levelbar .fill { transition: width 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); animation: fillIn 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; transform-origin: left; background: linear-gradient(90deg, var(--accent), #7aa7ff); }
+@keyframes fillIn { from { transform: scaleX(0); } }
+
+/* Round header: score, streak, round dots */
+.hud { flex-basis: 100%; display: flex; align-items: center; gap: 0.5rem; margin-top: 0.1rem; }
+.chip { display: inline-flex; align-items: baseline; gap: 0.3rem; padding: 0.1rem 0.6rem; border-radius: 999px; background: #fff; border: 1px solid var(--frame); font-size: 0.85rem; font-weight: 600; }
+.chip b { font-variant-numeric: tabular-nums; color: var(--accent); }
+.chip.streak { background: #fff4e0; border-color: #ffb74d; }
+.chip.streak b { color: #d84315; }
+.chip.bump { animation: bump 0.5s cubic-bezier(0.2, 1.8, 0.4, 1); }
+@keyframes bump { 30% { transform: scale(1.35); } }
+.dots { margin-left: auto; display: inline-flex; gap: 0.4rem; }
+.dots i { width: 0.8rem; height: 0.8rem; border-radius: 50%; background: #d0d7e2; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--border-soft); transition: background 0.3s; }
+.dots i.now { background: var(--accent); animation: dotPulse 1.2s ease-in-out infinite; }
+.dots i.won { background: var(--ok); }
+.dots i.lost { background: var(--bad); }
+.dots i.pop { animation: dotPop 0.5s cubic-bezier(0.2, 1.8, 0.4, 1); }
+@keyframes dotPulse { 50% { transform: scale(1.35); box-shadow: 0 0 0 5px rgba(51, 102, 204, 0.25); } }
+@keyframes dotPop { 40% { transform: scale(2); } }
+
+/* Reactions */
+.flash-ok, .flash-bad { position: fixed; inset: 0; z-index: 9; pointer-events: none; animation: flashFade 0.45s ease-out forwards; }
+.flash-ok { box-shadow: inset 0 0 90px 20px rgba(20, 134, 109, 0.55); }
+.flash-bad { box-shadow: inset 0 0 90px 20px rgba(221, 51, 51, 0.5); }
+@keyframes flashFade { to { opacity: 0; } }
+.floaty.big { font-size: 2.6rem; color: var(--ok); animation: floatBig 1.1s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
+@keyframes floatBig { 0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0; } 25% { transform: translate(-50%, -80%) scale(1.3); opacity: 1; } 100% { transform: translate(-50%, -260%) scale(1); opacity: 0; } }
+.feed.hit { animation: feedHit 0.3s; }
+@keyframes feedHit { 25% { transform: translateX(-5px); } 50% { transform: translateX(5px); } 75% { transform: translateX(-3px); } }
+.round.urgent::after { content: ""; position: fixed; inset: 0; z-index: 4; pointer-events: none; animation: urgent 0.9s ease-in-out infinite; }
+@keyframes urgent { 0%, 100% { box-shadow: inset 0 0 0 0 rgba(221, 51, 51, 0); } 50% { box-shadow: inset 0 0 70px 8px rgba(221, 51, 51, 0.4); } }
+.target-bar { background: linear-gradient(100deg, #eaf3ff 0%, #f3f8ff 50%, #eaf3ff 100%); background-size: 200% 100%; animation: sheen 6s linear infinite; }
+@keyframes sheen { to { background-position: -200% 0; } }
+
+/* Live race: chips pop when something changes; rows and standings slide in */
+.chip.pop, .chips .pop { animation: bump 0.5s cubic-bezier(0.2, 1.8, 0.4, 1); }
+.versus tbody tr { animation: riseIn 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; animation-delay: calc(var(--i, 0) * 0.12s + 0.2s); }
+.standings li { animation: standIn 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) both; animation-delay: calc(var(--i, 0) * 0.35s + 0.2s); }
+.standings li:first-child { font-size: 1.25em; font-weight: 700; }
+@keyframes standIn { from { transform: translateX(-60px) scale(0.8); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  body, body::before, body::after, .bounce-title span, .home .btn.primary, .levelbar .fill, .chip.bump,
+  .dots i.now, .dots i.pop, .flash-ok, .flash-bad, .floaty.big, .feed.hit, .round.urgent::after, .target-bar,
+  .chips .pop, .versus tbody tr, .standings li, .icon { animation: none !important; }
+  .mp-box:hover, .btn:hover, .theme-btn:hover, .mode-btn:hover { transform: none; }
+}
+
+[hidden] { display: none !important; } /* so display rules on chips and the countdown number never show a hidden element */

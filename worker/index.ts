@@ -2,7 +2,6 @@ import { RoomEngine, type LobbySnapshot } from "../src/live/engine";
 import { normalizeRoomCode, type ClientMsg } from "../src/live/protocol";
 import { THEME_IDS, WikiClient, type ThemeId } from "../src/wiki/api";
 import { buildMatch, type Match } from "../src/game/match";
-import { isCustomTheme } from "../src/wiki/custom";
 import { getMode, type ModeId } from "../src/game/levels";
 
 export interface Env {
@@ -50,8 +49,7 @@ const wikiFetch: typeof fetch = (input, init) =>
 async function buildLiveMatch(theme: string, modeId: string): Promise<Match> {
   const mode = getMode(modeId);
   const client = new WikiClient({ fetchFn: wikiFetch });
-  // Custom categories can be small, so they only need to fill the feed.
-  const spare = mode.lookalikes || isCustomTheme(theme) ? 0 : 10;
+  const spare = mode.lookalikes ? 0 : 10;
   const pool = await client.fetchPool(theme as ThemeId, mode.feedSize + spare, mode.lookalikes);
   return buildMatch(theme as ThemeId, pool, Math.random, mode.id as ModeId);
 }

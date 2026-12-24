@@ -3,7 +3,7 @@ import { setSound, soundOn } from "../feedback";
 export function renderHome(root: HTMLElement): void {
   root.innerHTML = `
     <main class="screen home">
-      <h1>Wiki Race</h1>
+      <h1 class="bounce-title" aria-label="Wiki Race"></h1>
       <div class="welcome">
         Welcome to <b>Wiki Race</b>, the free image game that anyone can play.
         <small>Find the picture that belongs to the Wikipedia article. Fast.</small>
@@ -32,6 +32,14 @@ export function renderHome(root: HTMLElement): void {
       <p class="footer">Text and images come from Wikipedia and Wikimedia Commons. Not affiliated with the Wikimedia Foundation.</p>
     </main>
   `;
+  const title = root.querySelector<HTMLElement>(".bounce-title")!;
+  [..."Wiki Race"].forEach((ch, i) => {
+    const s = document.createElement("span");
+    s.textContent = ch === " " ? "\u00a0" : ch;
+    s.setAttribute("aria-hidden", "true");
+    s.style.setProperty("--i", String(i));
+    title.append(s);
+  });
   const sound = root.querySelector<HTMLButtonElement>("#sound")!;
   const label = () => (sound.textContent = `Sound & vibration: ${soundOn() ? "on" : "off"}`);
   label();
