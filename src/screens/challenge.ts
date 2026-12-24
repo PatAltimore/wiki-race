@@ -99,12 +99,12 @@ function showShare(root: HTMLElement, c: Challenge, gain?: XpGain): void {
   const link = challengeLink(c.code);
   root.innerHTML = `
     <main class="screen">
-      <h1>Challenge sent</h1>
+      <h1>Challenge ready</h1>
       <p class="points big"></p>
-      <p class="note">Send this link. Your friend plays the same 5 rounds.</p>
+      <p class="note">Your challenge is saved, but nothing has been sent yet. Send this link to your friend and they play the same 5 rounds.</p>
       <input class="input" readonly />
       <button class="btn primary" id="copy" type="button">Copy link</button>
-      <button class="btn" id="share" type="button" hidden>Share…</button>
+      <button class="btn" id="share" type="button" hidden>Share link…</button>
       <a class="btn ghost" href="#/">Home</a>
     </main>
   `;
