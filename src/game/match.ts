@@ -11,7 +11,7 @@ export interface RoundResult {
 }
 
 export const ROUNDS = 5;
-export const FEED_SIZE = 30;
+export const FEED_SIZE = 20; // normal mode
 
 /** One round: which image in the shared feed to find. */
 export interface Round {

@@ -25,7 +25,7 @@ The web config is not a secret; the Firestore rules are what protect the data.
 ## Data layout
 
 - `challenges/{code}`: small public-by-code record (theme, both players' nicknames and per-round results). Inbox, Friends and Stats are all computed from the player's own challenges, so there is nothing separate to keep in sync.
-- `matches/{code}`: the 5 rounds of 30 images. Only read when someone is about to play.
+- `matches/{code}`: the 5 rounds of 10 to 40 images, depending on difficulty. Only read when someone is about to play.
 
 If you published the earlier rules, republish `firestore.rules`. Challenges created before this split have no `matches` document and cannot be played.
 

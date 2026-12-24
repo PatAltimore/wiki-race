@@ -53,7 +53,7 @@ describe("levels", () => {
   });
   it("gets harder with each mode and unlocks in order", () => {
     for (let i = 1; i < MODES.length; i++) {
-      expect(MODES[i].minLevel).toBeGreaterThan(MODES[i - 1].minLevel);
+      expect(MODES[i].minLevel).toBeGreaterThanOrEqual(MODES[i - 1].minLevel);
       expect(MODES[i].xpMultiplier).toBeGreaterThan(MODES[i - 1].xpMultiplier);
     }
     expect(isUnlocked(getMode("hard"), 1, "food")).toBe(false);
@@ -63,6 +63,12 @@ describe("levels", () => {
   it("never offers lookalikes for chaos", () => {
     expect(isUnlocked(getMode("lookalikes"), 5, "chaos")).toBe(false);
     expect(isUnlocked(getMode("lookalikes"), 5, "space")).toBe(true);
+  });
+  it("has an easy mode of 10 images that is open from level 1", () => {
+    const easy = getMode("easy");
+    expect(easy.feedSize).toBe(10);
+    expect(isUnlocked(easy, 1, "chaos")).toBe(true);
+    expect(buildMatch("food", pool(10), Math.random, "easy").rounds).toHaveLength(5);
   });
   it("falls back to normal for unknown or missing modes", () => {
     expect(getMode(undefined).id).toBe("normal");
@@ -93,12 +99,12 @@ describe("buildMatch with modes", () => {
   it("uses the mode's feed size and records the mode", () => {
     const m = buildMatch("food", pool(80), Math.random, "master");
     expect(m.mode).toBe("master");
-    expect(m.feed).toHaveLength(50);
+    expect(m.feed).toHaveLength(40);
     expect(new Set(m.rounds.map((r) => r.targetIndex)).size).toBe(5);
   });
   it("needs a pool as large as the mode's feed", () => {
-    expect(() => buildMatch("food", pool(45), Math.random, "master")).toThrow(/need 50/);
-    expect(() => buildMatch("food", pool(45), Math.random, "hard")).not.toThrow();
+    expect(() => buildMatch("food", pool(35), Math.random, "master")).toThrow(/need 40/);
+    expect(() => buildMatch("food", pool(35), Math.random, "hard")).not.toThrow();
   });
 });
 

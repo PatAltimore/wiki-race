@@ -1,6 +1,6 @@
 /** Difficulty modes, unlocked by theme level. Pure data and math: no DOM, no storage. */
 
-export type ModeId = "normal" | "hard" | "expert" | "master" | "lookalikes";
+export type ModeId = "easy" | "normal" | "hard" | "expert" | "master" | "lookalikes";
 
 export interface Mode {
   id: ModeId;
@@ -20,18 +20,19 @@ export interface Mode {
 }
 
 export const MODES: readonly Mode[] = [
-  { id: "normal", label: "Normal", blurb: "30 images", minLevel: 1, feedSize: 30, columns: 1, lookalikes: false, xpMultiplier: 1 },
-  { id: "hard", label: "Hard", blurb: "40 images", minLevel: 2, feedSize: 40, columns: 1, lookalikes: false, xpMultiplier: 1.25 },
-  { id: "expert", label: "Expert", blurb: "40 smaller images", minLevel: 3, feedSize: 40, columns: 2, lookalikes: false, xpMultiplier: 1.5 },
-  { id: "master", label: "Master", blurb: "50 tiny images", minLevel: 4, feedSize: 50, columns: 3, lookalikes: false, xpMultiplier: 1.75 },
-  { id: "lookalikes", label: "Lookalikes", blurb: "30 images from closely related articles", minLevel: 5, feedSize: 30, columns: 2, lookalikes: true, xpMultiplier: 2 },
+  { id: "easy", label: "Easy", blurb: "10 images", minLevel: 1, feedSize: 10, columns: 1, lookalikes: false, xpMultiplier: 0.75 },
+  { id: "normal", label: "Normal", blurb: "20 images", minLevel: 1, feedSize: 20, columns: 1, lookalikes: false, xpMultiplier: 1 },
+  { id: "hard", label: "Hard", blurb: "30 images", minLevel: 2, feedSize: 30, columns: 1, lookalikes: false, xpMultiplier: 1.25 },
+  { id: "expert", label: "Expert", blurb: "30 smaller images", minLevel: 3, feedSize: 30, columns: 2, lookalikes: false, xpMultiplier: 1.5 },
+  { id: "master", label: "Master", blurb: "40 tiny images", minLevel: 4, feedSize: 40, columns: 3, lookalikes: false, xpMultiplier: 1.75 },
+  { id: "lookalikes", label: "Lookalikes", blurb: "20 images from closely related articles", minLevel: 5, feedSize: 20, columns: 2, lookalikes: true, xpMultiplier: 2 },
 ];
 
 export const DEFAULT_MODE: ModeId = "normal";
 export const MODE_IDS: readonly string[] = MODES.map((m) => m.id);
 
 export function getMode(id: string | undefined): Mode {
-  return MODES.find((m) => m.id === id) ?? MODES[0];
+  return MODES.find((m) => m.id === id) ?? MODES.find((m) => m.id === DEFAULT_MODE)!;
 }
 
 /** Total XP needed to reach each level (index 0 is level 1). */

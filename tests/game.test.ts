@@ -33,7 +33,7 @@ describe("scoreForTime", () => {
 describe("buildMatch", () => {
   const m = buildMatch("animals", pool(60));
 
-  it("has one feed of 30 unique images and 5 rounds", () => {
+  it("has one feed of 20 unique images and 5 rounds", () => {
     expect(m.feed).toHaveLength(FEED_SIZE);
     expect(new Set(m.feed.map((c) => c.pageId)).size).toBe(FEED_SIZE);
     expect(m.rounds).toHaveLength(ROUNDS);
