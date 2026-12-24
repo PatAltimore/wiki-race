@@ -227,6 +227,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         <h1>Room <span class="code"></span></h1>
         <p class="note">Share this link so friends can join:</p>
         <input class="input" readonly />
+        <button class="btn primary" id="share" type="button">Share invite</button>
         <button class="btn" id="copy" type="button">Copy link</button>
         <h2 class="sub-h">Players (<span id="n"></span>/6)</h2>
         <ul class="players"></ul>
@@ -245,10 +246,28 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         input.select();
       }
     });
+    const share = root.querySelector<HTMLButtonElement>("#share")!;
+    share.addEventListener("click", async () => {
+      const data = { title: "Wiki Race", text: `Join my Wiki Race! Room ${code}`, url: input.value };
+      if (typeof navigator.share === "function") {
+        try {
+          await navigator.share(data); // the phone's share sheet: messages, WhatsApp, etc.
+        } catch {
+          /* cancelled */
+        }
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(`${data.text} ${data.url}`);
+        share.textContent = "Invite copied!";
+      } catch {
+        input.select();
+      }
+    });
     root.querySelector("#n")!.textContent = String(players.length);
     const ul = root.querySelector(".players")!;
     for (const p of players) {
-      const li = el("li", "", p.nickname + (p.id === me ? " (you)" : ""));
+      const li = el("li", p.connected ? "" : "away", p.nickname + (p.id === me ? " (you)" : "") + (p.connected ? "" : " · away"));
       if (p.host) li.append(" ", el("span", "tag", "Host"));
       ul.append(li);
     }
@@ -292,7 +311,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       showLv();
       const go = el("button", "btn primary", "Start race");
       go.type = "button";
-      go.disabled = players.length < MIN_PLAYERS;
+      go.disabled = players.filter((p) => p.connected).length < MIN_PLAYERS;
       go.addEventListener("click", () => {
         const theme = themeValue();
         if (!theme) {
@@ -303,7 +322,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         client.send({ t: "start", theme, mode: modeSel.value });
       });
       hc.append(sel, catIn, modeSel, lv, go);
-      if (players.length < MIN_PLAYERS) hc.append(el("p", "note", `Waiting for at least ${MIN_PLAYERS} players…`));
+      if (players.filter((p) => p.connected).length < MIN_PLAYERS) hc.append(el("p", "note", `Waiting for at least ${MIN_PLAYERS} players…`));
     } else {
       hc.append(el("p", "note", "Waiting for the host to start…"));
     }

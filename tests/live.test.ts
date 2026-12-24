@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BETWEEN_MS,
+  AWAY_MS,
   GO_DELAY_MS,
   PREPARE_TIMEOUT_MS,
   RoomEngine,
@@ -410,9 +411,50 @@ describe("whole game", () => {
     expect(s.last("b", "round_end").players.find((p: any) => p.id === "b").host).toBe(true);
   });
 
-  it("drops a leaver from the lobby and promotes the host", () => {
+  it("keeps a dropped lobby player's seat for a while, then frees it", () => {
     const s = lobby3();
-    s.engine.disconnect("a");
+    s.engine.disconnect("a"); // connection lost, e.g. switching to a messaging app
+    let l = s.last("b", "lobby");
+    expect(l.players.map((p: any) => [p.id, p.connected])).toEqual([["a", false], ["b", true], ["c", true]]);
+    expect(l.players.find((p: any) => p.id === "b").host).toBe(true); // host moves to someone present
+    s.engine.connect("a", "Ann", false); // back again: same seat
+    l = s.last("b", "lobby");
+    expect(l.players.map((p: any) => p.connected)).toEqual([true, true, true]);
+    s.engine.disconnect("c");
+    s.advance(AWAY_MS + 1);
+    expect(s.last("b", "lobby").players.map((p: any) => p.id)).toEqual(["a", "b"]);
+  });
+
+  it("saves and restores a lobby so a host who left to send the invite can return", () => {
+    const s = setup();
+    s.engine.connect("a", "Ann", true);
+    s.engine.disconnect("a"); // switched to a messaging app: the socket dropped
+    const snap = s.engine.snapshot()!;
+    expect(snap).toEqual({ hostId: "a", players: [{ id: "a", nickname: "Ann" }] });
+    const fresh = setup(); // a new Durable Object instance after eviction
+    fresh.engine.restore(snap);
+    expect(fresh.engine.connect("a", "Ann", false)).toBeNull(); // rejoin, not "not_found"
+    const me = fresh.last("a", "lobby").players.find((p: any) => p.id === "a");
+    expect(me).toMatchObject({ connected: true, host: true });
+  });
+
+  it("frees the code when everyone in a restored lobby times out", () => {
+    const s = setup();
+    s.engine.restore({ hostId: "a", players: [{ id: "a", nickname: "Ann" }] });
+    s.advance(AWAY_MS + 1);
+    expect(s.engine.initialized).toBe(false);
+    expect(s.engine.connect("z", "Zed", true)).toBeNull();
+  });
+
+  it("does not snapshot a race in progress", async () => {
+    const s = lobby3();
+    await startGame(s);
+    expect(s.engine.snapshot()).toBeNull();
+  });
+
+  it("drops a deliberate leaver at once and promotes the host", () => {
+    const s = lobby3();
+    s.engine.disconnect("a", true);
     const l = s.last("b", "lobby");
     expect(l.players.map((p: any) => p.id)).toEqual(["b", "c"]);
     expect(l.players[0].host).toBe(true);

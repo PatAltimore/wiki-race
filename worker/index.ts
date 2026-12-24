@@ -1,4 +1,4 @@
-import { RoomEngine } from "../src/live/engine";
+import { RoomEngine, type LobbySnapshot } from "../src/live/engine";
 import { normalizeRoomCode, type ClientMsg } from "../src/live/protocol";
 import { THEME_IDS, WikiClient, type ThemeId } from "../src/wiki/api";
 import { buildMatch, type Match } from "../src/game/match";
@@ -12,6 +12,8 @@ export interface Env {
 }
 
 const MAX_MESSAGE_BYTES = 2048;
+/** How long a lobby with nobody connected is kept. */
+const SAVED_LOBBY_MS = 30 * 60_000;
 const PLAYER_ID = /^[A-Za-z0-9-]{8,64}$/;
 
 function originAllowed(request: Request, env: Env): boolean {
@@ -58,7 +60,20 @@ export class Room {
   private engine: RoomEngine | null = null;
   private sockets = new Map<string, CFWebSocket>();
 
-  constructor(_state: unknown, _env: Env) {}
+  constructor(private state: DurableObjectState, _env: Env) {}
+
+  /**
+   * A lobby whose players all dropped (someone left to send the invite in a messaging app)
+   * is saved to storage, since an idle Durable Object is evicted and forgets its memory.
+   */
+  private async loadSaved(code: string): Promise<void> {
+    if (this.engine) return;
+    const saved = await this.state.storage.get<{ lobby: LobbySnapshot; at: number }>("lobby");
+    if (!saved) return;
+    await this.state.storage.delete("lobby");
+    if (this.engine || Date.now() - saved.at > SAVED_LOBBY_MS) return;
+    this.getEngine(code).restore(saved.lobby);
+  }
 
   private getEngine(code: string): RoomEngine {
     return (this.engine ??= new RoomEngine(
@@ -85,6 +100,7 @@ export class Room {
   async fetch(request: Request): Promise<Response> {
     const code = normalizeRoomCode(new URL(request.url).pathname.split("/").pop() ?? "");
     if (!code) return new Response("Bad room code", { status: 400 });
+    await this.loadSaved(code);
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
@@ -134,18 +150,23 @@ export class Room {
       engine.handle(playerId, msg);
     });
 
-    const onClose = () => {
+    const onClose = (ev?: Event) => {
       if (playerId && this.sockets.get(playerId) === server) {
         this.sockets.delete(playerId);
-        engine.disconnect(playerId);
+        // The Leave button closes with the reason "leaving"; anything else is a dropped connection.
+        const leaving = (ev as CloseEvent | undefined)?.reason === "leaving";
+        engine.disconnect(playerId, leaving);
         if (this.sockets.size === 0) {
+          const lobby = engine.snapshot();
           engine.dispose();
-          this.engine = null; // the room is over once the last player leaves
+          this.engine = null;
+          // Keep an unstarted lobby; a race with nobody in it is over.
+          if (lobby) void this.state.storage.put("lobby", { lobby, at: Date.now() });
         }
       }
     };
     server.addEventListener("close", onClose);
-    server.addEventListener("error", onClose);
+    server.addEventListener("error", () => onClose());
 
     return new Response(null, { status: 101, webSocket: client } as ResponseInit);
   }

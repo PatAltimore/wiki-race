@@ -15,6 +15,8 @@ import {
 
 /** Pause after "prepare" so every client can start from the same moment. */
 export const GO_DELAY_MS = 600;
+/** A lobby player who drops (say, to open a messaging app) keeps their seat this long. */
+export const AWAY_MS = 5 * 60_000;
 /** Start anyway if someone's images are slow to load. */
 export const PREPARE_TIMEOUT_MS = 8000;
 /** Scoreboard time between rounds. */
@@ -44,6 +46,11 @@ interface Player {
 }
 
 type Phase = "lobby" | "building" | "prepare" | "running" | "between" | "final";
+
+export interface LobbySnapshot {
+  hostId: string;
+  players: { id: string; nickname: string }[];
+}
 
 export interface EngineError {
   code: ErrorCode;
@@ -108,16 +115,64 @@ export class RoomEngine {
     return null;
   }
 
-  disconnect(id: string): void {
+  /**
+   * `leaving` is a deliberate exit (the Leave button): the seat goes at once. Otherwise
+   * the connection just dropped, so in the lobby the player stays, marked away, for AWAY_MS.
+   */
+  disconnect(id: string, leaving = false): void {
     const p = this.players.get(id);
     if (!p || this.disposed) return;
     p.connected = false;
-    if (this.phase === "lobby" || this.phase === "final") this.players.delete(id);
+    if (this.phase === "final" || (this.phase === "lobby" && leaving)) this.players.delete(id);
+    else if (this.phase === "lobby") {
+      this.deps.setTimer(() => {
+        const q = this.players.get(id);
+        if (!q || q.connected || this.phase !== "lobby" || this.disposed) return;
+        this.players.delete(id);
+        this.afterLobbyRemoval(id);
+      }, AWAY_MS);
+    }
     if (this.hostId === id) this.hostId = this.firstConnected() ?? id;
     if (this.phase === "lobby" || this.phase === "final") {
       if (this.connectedIds().length) this.broadcastLobbyOrFinal();
     } else if (this.phase === "prepare") this.maybeGo();
     else if (this.phase === "running") this.maybeEndRound();
+  }
+
+  /** After an away player times out: pick a host if needed, free the code if the room is empty. */
+  private afterLobbyRemoval(id: string): void {
+    if (!this.players.size) {
+      this.hostId = null; // nobody left: the code can be used for a new room
+      return;
+    }
+    if (this.hostId === id) this.hostId = this.firstConnected() ?? [...this.players.keys()][0];
+    this.broadcastLobbyOrFinal();
+  }
+
+  /** The lobby as it stands, to keep while nobody is connected. Null once a race has begun. */
+  snapshot(): LobbySnapshot | null {
+    if (this.phase !== "lobby" || !this.hostId || !this.players.size) return null;
+    return {
+      hostId: this.hostId,
+      players: [...this.players.values()].map((p) => ({ id: p.id, nickname: p.nickname })),
+    };
+  }
+
+  /** Bring back a saved lobby: everyone starts away, and reclaims their seat on reconnecting. */
+  restore(s: LobbySnapshot): void {
+    if (this.initialized) return;
+    for (const p of s.players) {
+      const player = this.newPlayer(p.id, p.nickname);
+      player.connected = false;
+      this.players.set(p.id, player);
+      this.deps.setTimer(() => {
+        const q = this.players.get(p.id);
+        if (!q || q.connected || this.phase !== "lobby" || this.disposed) return;
+        this.players.delete(p.id);
+        this.afterLobbyRemoval(p.id);
+      }, AWAY_MS);
+    }
+    this.hostId = this.players.has(s.hostId) ? s.hostId : (s.players[0]?.id ?? null);
   }
 
   dispose(): void {
