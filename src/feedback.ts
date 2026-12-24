@@ -42,13 +42,49 @@ function beep(freqs: number[], durMs: number, type: OscillatorType = "sine", gai
   }
 }
 
+let tapSwitch: HTMLLabelElement | undefined;
+
+/**
+ * iOS Safari has no navigator.vibrate, but since iOS 17.4 toggling a native
+ * <input type="checkbox" switch> gives a light haptic tap. So on iPhones we flip a hidden
+ * one. It only fires for taps the user just made, and Apple doesn't document it.
+ */
+function iosTap(): void {
+  try {
+    if (!tapSwitch) {
+      tapSwitch = document.createElement("label");
+      tapSwitch.setAttribute("aria-hidden", "true");
+      tapSwitch.style.cssText = "position:fixed;left:-100px;top:-100px;width:1px;height:1px;opacity:0;pointer-events:none;";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.setAttribute("switch", "");
+      tapSwitch.append(box);
+      document.body.append(tapSwitch);
+    }
+    tapSwitch.click();
+  } catch {
+    /* no haptics here */
+  }
+}
+
 function vibrate(pattern: number | number[]): void {
   if (!soundOn()) return;
   try {
-    navigator.vibrate?.(pattern); // not supported on iOS Safari
+    if (typeof navigator.vibrate === "function") {
+      navigator.vibrate(pattern); // Android
+      return;
+    }
   } catch {
     /* ignore */
   }
+  // No Vibration API (iPhone): one tap per vibration pulse, spaced like the pattern.
+  const pulses = Array.isArray(pattern) ? pattern.filter((_, i) => i % 2 === 0) : [pattern];
+  const gaps = Array.isArray(pattern) ? pattern.filter((_, i) => i % 2 === 1) : [];
+  let at = 0;
+  pulses.forEach((p, i) => {
+    window.setTimeout(iosTap, at);
+    at += p + (gaps[i] ?? 0);
+  });
 }
 
 export function correctFeedback(): void {

@@ -228,10 +228,6 @@ select.input { appearance: auto; }
 .chip { font-size: 0.78rem; padding: 0 0.5rem; border: 1px solid var(--border-soft); background: #eaecf0; color: var(--muted); }
 .chip.me { border-color: var(--accent); color: var(--fg); }
 .chip.found { background: var(--ok-bg); color: var(--ok-border); border-color: var(--ok-border); }
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 12; max-height: 60vh; overflow-y: auto; background: #fff; border-top: 1px solid var(--border); box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.2); padding: 0.9rem 1.25rem max(1rem, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 0.5rem; }
-.sheet h2 { border: 0; }
-.sheet h2, .sheet p { margin: 0; }
-.sheet .versus { max-width: 28rem; }
 .credits { padding-left: 1.1rem; font-size: 0.8rem; line-height: 1.6; }
 .waiting { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; padding: 0.8rem; text-align: center; background: var(--ok-bg); border-top: 1px solid var(--ok-border); color: var(--ok-border); }
 .standings { padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 0.4rem; font-size: 1.1rem; margin: 0; }
@@ -449,3 +445,61 @@ body::after { width: 26rem; height: 26rem; right: -10rem; bottom: 4vh; backgroun
 }
 
 [hidden] { display: none !important; } /* so display rules on chips and the countdown number never show a hidden element */
+
+/* Live race: the leaderboard between rounds takes the whole screen */
+.sheet {
+  position: fixed; inset: 0; z-index: 12; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  display: flex; flex-direction: column; align-items: center; gap: 0.8rem;
+  padding: max(1.5rem, env(safe-area-inset-top)) 1.25rem max(1.5rem, env(safe-area-inset-bottom));
+  background: linear-gradient(160deg, #eaf3ff, #f3eefe 55%, #e8f8ef);
+  animation: sheetIn 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+.sheet > * { width: min(30rem, 100%); }
+.sheet > :first-child { margin-top: auto; }
+.sheet > :last-child { margin-bottom: auto; }
+.sheet .kicker { margin: 0.5rem 0 0; text-align: center; font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.sheet .answer { text-align: center; border: 0; font-size: 1.6rem; margin: 0 0 0.4rem; animation: popIn 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.15s both; }
+.board { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.board li {
+  display: grid; grid-template-columns: 2.4rem 1fr auto auto; align-items: center; gap: 0.6rem;
+  padding: 0.65rem 0.8rem; background: #fff; border: 1px solid var(--frame); border-left: 5px solid var(--border-soft);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  animation: boardIn 0.55s cubic-bezier(0.2, 1.3, 0.4, 1) both; animation-delay: calc(var(--i, 0) * 0.12s + 0.25s);
+}
+.board li.me { border-left-color: var(--accent); background: #f5f9ff; }
+.board li:first-child { border-left-color: #f5b301; }
+.board .rk { font-size: 1.5rem; text-align: center; font-weight: 700; color: var(--muted); }
+.board .nm { display: flex; flex-direction: column; font-size: 1.1rem; font-weight: 600; overflow-wrap: anywhere; line-height: 1.2; }
+.board .nm small { font-weight: 400; color: var(--muted); font-size: 0.8rem; }
+.board .up, .board .down { display: inline; font-size: 0.8rem; font-weight: 700; }
+.board .up { color: var(--ok); }
+.board .down { color: var(--bad); }
+.board .pts { font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.board .pts.win { color: var(--ok); }
+.board .tot { font-size: 1.4rem; min-width: 3.4ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--accent); }
+.nextbar { height: 6px; background: rgba(0, 0, 0, 0.1); border-radius: 3px; overflow: hidden; margin-top: 0.4rem; }
+.nextbar div { height: 100%; background: var(--accent); transform-origin: left; animation: shrink linear forwards; }
+.sheet .note { text-align: center; margin: 0; }
+@keyframes sheetIn { from { opacity: 0; transform: translateY(30px); } }
+@keyframes boardIn { from { opacity: 0; transform: translateX(-40px) scale(0.95); } }
+@keyframes shrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheet .answer, .board li, .nextbar div { animation: none !important; } }
+
+/* Timer: green drifts to red; pulse faster as time runs out. A thin bar empties under the header. */
+.timer:not(.penalty) { color: hsl(var(--hue, 140) 65% 30%); transition: color 0.3s; }
+.timer { display: inline-block; transform-origin: right center; }
+.timer.warn { animation: pulseSlow 1s ease-in-out infinite; }
+.timer.low { animation: heartbeat 0.7s ease-in-out infinite; }
+.timer.crit { animation: pulseFast 0.35s ease-in-out infinite; text-shadow: 0 0 10px rgba(221, 51, 51, 0.55); }
+@keyframes pulseSlow { 50% { transform: scale(1.1); } }
+@keyframes pulseFast { 50% { transform: scale(1.3); } }
+.timebar-top { flex-basis: 100%; height: 5px; margin: 0.3rem -0.9rem -0.5rem; width: calc(100% + 1.8rem); background: rgba(0, 0, 0, 0.08); overflow: hidden; }
+.timebar-top div { height: 100%; width: 100%; transform-origin: left; background: hsl(var(--hue, 140) 70% 42%); transition: transform 0.12s linear, background 0.3s; }
+
+/* Hint button: wiggles and glows after a wrong guess, until it is used */
+.hint-btn { transition: transform 0.12s, box-shadow 0.2s, background 0.2s; }
+.hint-btn.attn { background: #fff7d6; border-color: #f5b301; box-shadow: 0 0 0 0 rgba(245, 179, 1, 0.6); animation: hintGlow 1.4s ease-in-out infinite; }
+.hint-btn.attn.wiggle { animation: wiggle 0.7s, hintGlow 1.4s ease-in-out 0.7s infinite; }
+@keyframes wiggle { 0%, 100% { transform: rotate(0) scale(1); } 15% { transform: rotate(-12deg) scale(1.2); } 35% { transform: rotate(10deg) scale(1.2); } 55% { transform: rotate(-7deg) scale(1.1); } 75% { transform: rotate(4deg); } }
+@keyframes hintGlow { 50% { box-shadow: 0 0 0 7px rgba(245, 179, 1, 0); transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .timer.warn, .timer.low, .timer.crit, .hint-btn.attn, .hint-btn.attn.wiggle { animation: none !important; } .timebar-top div { transition: none; } }

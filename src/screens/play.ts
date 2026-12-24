@@ -6,7 +6,7 @@ import { awardXp, type XpGain } from "../game/progress";
 import { xpGainBox } from "./xp";
 import { showReveal } from "./reveal";
 import { correctFeedback, goFeedback, tickFeedback, wrongFeedback, winFeedback } from "../feedback";
-import { confetti, countUp, flash, floatText, imagePreview, rating, replay } from "../animate";
+import { confetti, countUp, flash, floatText, imagePreview, nudgeHint, paintTimer, rating, replay } from "../animate";
 import { previewMsFor } from "../game/preview";
 import { renderShareButton } from "./share";
 import { buildMatch, roundView, type Match, type RoundResult } from "../game/match";
@@ -112,6 +112,7 @@ function playRound(
           <span class="chip streak" hidden>🔥 <b></b></span>
           <span class="dots"></span>
         </div>
+        <div class="timebar-top"><div></div></div>
       </header>
       <div class="feed"></div>
       <div class="overlay countdown">
@@ -154,6 +155,7 @@ function playRound(
     hintEl.textContent = round.target.description;
     hintBtn.addEventListener("click", () => {
       if (!started || ended) return;
+      hintBtn.classList.remove("attn");
       hinted = true; // once revealed, the cost applies even if you hide it again
       hintEl.hidden = !hintEl.hidden;
       hintBtn.textContent = "Hint (−25%)";
@@ -164,6 +166,7 @@ function playRound(
   }
 
   const timerEl = el.querySelector<HTMLElement>(".timer")!;
+  const timeBar = el.querySelector<HTMLElement>(".timebar-top div")!;
   const mode = getMode(match.mode);
   const preloadCount = PRELOAD_COUNT * mode.columns;
   const feed = el.querySelector<HTMLElement>(".feed")!;
@@ -206,10 +209,8 @@ function playRound(
     if (ended || !root.contains(el)) return; // finished, or user left the screen
     const e = elapsed();
     timerEl.textContent = (Math.min(e, ROUND_LIMIT_MS) / 1000).toFixed(1);
-    if (e >= ROUND_LIMIT_MS - 5000) {
-      timerEl.classList.add("low"); // last 5 seconds
-      el.classList.add("urgent"); // red pulsing edges
-    }
+    paintTimer(timerEl, timeBar, Math.min(e, ROUND_LIMIT_MS), ROUND_LIMIT_MS);
+    if (e >= ROUND_LIMIT_MS - 5000) el.classList.add("urgent"); // red pulsing edges
     if (e >= ROUND_LIMIT_MS) return finish(false);
     requestAnimationFrame(tick);
   };
@@ -316,6 +317,7 @@ function playRound(
         floatText(el, `+${WRONG_PENALTY_MS / 1000}s`, ev.clientX, ev.clientY, "bad");
         flash(el, "bad");
         replay(feed, "hit");
+        nudgeHint(hintBtn);
         timerEl.classList.add("penalty");
         setTimeout(() => timerEl.classList.remove("penalty"), 400);
       }

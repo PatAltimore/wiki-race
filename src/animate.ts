@@ -132,3 +132,29 @@ export function flash(host: HTMLElement, kind: "ok" | "bad"): void {
   host.append(f);
   setTimeout(() => f.remove(), 450);
 }
+
+/**
+ * Colour and pulse for the round timer as time runs out: green drifts to red, a slow pulse
+ * in the last 10 s, a faster one in the last 5, a frantic one in the last 3. A thin bar
+ * under the header empties alongside it.
+ */
+export function paintTimer(timer: HTMLElement, bar: HTMLElement | null, shownMs: number, limitMs: number): void {
+  const frac = Math.min(1, Math.max(0, shownMs / limitMs));
+  const left = Math.max(0, limitMs - shownMs);
+  const hue = String(Math.round(140 * (1 - frac))); // 140 = green, 0 = red
+  timer.style.setProperty("--hue", hue);
+  timer.classList.toggle("warn", left <= 10_000 && left > 5000);
+  timer.classList.toggle("low", left <= 5000 && left > 3000);
+  timer.classList.toggle("crit", left <= 3000);
+  if (bar) {
+    bar.style.setProperty("--hue", hue);
+    bar.style.transform = `scaleX(${1 - frac})`;
+  }
+}
+
+/** After a wrong guess, draw attention to the hint button (if it is still unused). */
+export function nudgeHint(btn: HTMLElement | null): void {
+  if (!btn || btn.hidden || btn.classList.contains("used")) return;
+  btn.classList.add("attn");
+  replay(btn, "wiggle");
+}

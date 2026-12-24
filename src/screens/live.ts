@@ -13,7 +13,7 @@ import { THEME_IDS, themeLabel, type ThemeId } from "../wiki/api";
 import { MODES, isUnlocked } from "../game/levels";
 import { awardXp, levelOf, type XpGain } from "../game/progress";
 import { xpGainBox } from "./xp";
-import { imagePreview, replay } from "../animate";
+import { countUp, imagePreview, nudgeHint, paintTimer, replay } from "../animate";
 import {
   correctFeedback,
   fanfareFeedback,
@@ -337,6 +337,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
           <div class="target-side"><button class="hint-btn" type="button">Hint (−25%)</button><span class="timer">0.0</span></div>
           <p class="hint"></p>
           <div class="chips"></div>
+          <div class="timebar-top"><div></div></div>
         </header>
         <div class="feed"></div>
         <div class="overlay countdown loading">
@@ -360,6 +361,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     // The server only sends the hint when asked, and takes 25% off this round's points.
     hintBtn.addEventListener("click", () => {
       if (round?.startAt == null || round.foundMs != null || hintBtn.classList.contains("used")) return;
+      hintBtn.classList.remove("attn");
       hintBtn.classList.add("used");
       client.send({ t: "hint" });
     });
@@ -483,6 +485,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         lowTimeFeedback();
       }
       st.timer.textContent = secs(shown);
+      paintTimer(st.timer, st.root.querySelector<HTMLElement>(".timebar-top div"), shown, st.limitMs);
       ticker = requestAnimationFrame(tick);
     };
     ticker = requestAnimationFrame(tick);
@@ -504,6 +507,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     } else {
       card.classList.add("wrong", "shake");
       wrongFeedback();
+      nudgeHint(st.root.querySelector<HTMLElement>(".hint-btn"));
       st.timer.classList.add("penalty");
       setTimeout(() => st.timer.classList.remove("penalty"), 400);
     }
@@ -544,9 +548,10 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     const mine = m.results.find((r) => r.id === me);
     if (mine?.found) winFeedback();
     else if (mine) missFeedback();
+    // Full-screen leaderboard between rounds: ranked by total, with how far each player moved.
     const sheet = el("div", "sheet");
-    sheet.append(el("h2", "", `Round ${m.index + 1}/${m.total}`));
-    const t = el("p", "note");
+    sheet.append(el("p", "kicker", `Round ${m.index + 1} of ${m.total}`));
+    const t = el("h2", "answer");
     t.append("It was ");
     const a = el("a", "", m.target.title);
     a.href = `https://en.wikipedia.org/wiki/${encodeURIComponent(m.target.title.replace(/ /g, "_"))}`;
@@ -555,28 +560,42 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     t.append(a);
     sheet.append(t);
 
-    const table = el("table", "versus");
-    table.innerHTML = `<thead><tr><th>Player</th><th>Time</th><th>Round</th><th>Total</th></tr></thead><tbody></tbody>`;
-    const ranked = [...m.results].sort((x, y) => y.points - x.points);
-    ranked.forEach((r, rank) => {
-      const p = m.players.find((x) => x.id === r.id);
-      const tr = el("tr");
-      tr.style.setProperty("--i", String(rank));
-      const th = el("th", "", (p?.nickname ?? "?") + (r.id === me ? " (you)" : ""));
-      const time = el("td", "", r.found ? `${secs(r.timeMs)}s` : "missed");
-      const pts = el("td", r.points ? "win" : "", `+${r.points}${r.hinted ? " (hint)" : ""}`);
-      const tot = el("td", "", String(p?.total ?? 0));
-      tr.append(th, time, pts, tot);
-      table.tBodies[0].append(tr);
+    const rows = m.players.map((p) => {
+      const r = m.results.find((x) => x.id === p.id);
+      return { p, r, total: p.total, before: p.total - (r?.points ?? 0) };
     });
-    sheet.append(table);
-    const next = el("p", "note", m.index + 1 < m.total ? "Next round in…" : "Final results in…");
-    sheet.append(next);
+    const byTotal = (key: "total" | "before") => [...rows].sort((x, y) => y[key] - x[key]);
+    const before = new Map(byTotal("before").map((x, i) => [x.p.id, i]));
+    const board = el("ol", "board");
+    byTotal("total").forEach((row, rank) => {
+      const li = el("li", row.p.id === me ? "me" : "");
+      li.style.setProperty("--i", String(rank));
+      const moved = (before.get(row.p.id) ?? rank) - rank; // positive: climbed
+      const rk = el("span", "rk", ["🥇", "🥈", "🥉"][rank] ?? String(rank + 1));
+      const who = el("span", "nm", row.p.nickname + (row.p.id === me ? " (you)" : ""));
+      const sub = el("small", "", row.r?.found ? `${secs(row.r.timeMs)}s${row.r.hinted ? " · hint" : ""}` : "missed");
+      who.append(sub);
+      if (moved) who.append(el("span", moved > 0 ? "up" : "down", moved > 0 ? ` ▲${moved}` : ` ▼${-moved}`));
+      const pts = el("span", row.r?.points ? "pts win" : "pts", `+${row.r?.points ?? 0}`);
+      const tot = el("b", "tot", String(row.before));
+      li.append(rk, who, pts, tot);
+      board.append(li);
+      // Totals roll up from last round's score to the new one once the row has slid in.
+      window.setTimeout(() => countUp((n) => (tot.textContent = String(row.before + n)), row.total - row.before, 700), 450 + rank * 120);
+    });
+    sheet.append(board);
+    const next = el("p", "note", "");
+    const bar = el("div", "nextbar");
+    const fill = el("div");
+    fill.style.animationDuration = `${m.nextInMs}ms`;
+    bar.append(fill);
+    sheet.append(bar, next);
     const until = serverNow() + m.nextInMs;
     const count = window.setInterval(() => {
       if (!sheet.isConnected) return clearInterval(count);
       next.textContent = `${m.index + 1 < m.total ? "Next round" : "Final results"} in ${Math.max(0, Math.ceil((until - serverNow()) / 1000))}s`;
     }, 250);
+    next.textContent = `${m.index + 1 < m.total ? "Next round" : "Final results"} in ${Math.ceil(m.nextInMs / 1000)}s`;
 
     // Attribution for the revealed image.
     const file = el("a", "note", "Image credit and license");
