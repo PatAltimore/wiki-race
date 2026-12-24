@@ -17,6 +17,8 @@ import { countUp, imagePreview, nudgeHint, paintTimer, replay } from "../animate
 import {
   correctFeedback,
   fanfareFeedback,
+  playMusic,
+  stopMusic,
   goFeedback,
   joinFeedback,
   lowTimeFeedback,
@@ -32,6 +34,7 @@ let current: LiveClient | null = null;
 
 /** Called by the router on every navigation so a socket never outlives its screen. */
 export function leaveLive(): void {
+  stopMusic();
   current?.close();
   current = null;
 }
@@ -172,11 +175,13 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         players = m.players;
         return showLobby();
       case "building":
+        stopMusic();
         gameTheme = m.theme;
         gameMode = m.mode;
         gain = null;
         return showBuilding(m.theme);
       case "prepare":
+        stopMusic();
         return showPrepare(m);
       case "go":
         return onGo(m.startAt, m.limitMs, m.previewMs ?? 0);
@@ -224,6 +229,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
 
   function showLobby(): void {
     stopTicker();
+    playMusic("lobby");
     const host = players.find((p) => p.id === me)?.host ?? false;
     root.innerHTML = `
       <main class="screen">
@@ -442,6 +448,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     const previewEnd = startAt - 3000;
     const previewed = previewMs > 0 && serverNow() < previewEnd - 500;
     if (previewed) {
+      playMusic("scroll");
       imagePreview({
         host: st.root,
         feed: st.feed,
@@ -450,6 +457,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         count: st.cards.length,
         ms: previewEnd - serverNow(),
         alive: () => round === st && st.root.isConnected,
+        onDone: () => stopMusic(),
       });
     }
     const steps: [number, string][] = [[3, "3"], [2, "2"], [1, "1"], [0, "GO!"]];
@@ -540,6 +548,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
   function showRoundEnd(m: Extract<Wire, { t: "round_end" }>): void {
     const st = round;
     stopTicker();
+    playMusic("board");
     if (st && st.root.isConnected) {
       st.overlay.remove();
       st.cards[m.targetIndex]?.classList.add("correct");
@@ -625,6 +634,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     });
     const me_ = players.find((p) => p.id === me);
     fanfareFeedback(!!me_ && sorted[0]?.id === me_.id);
+    playMusic("final", 2200); // after the fanfare
     if (me_ && gameTheme && !gain) gain = awardXp(gameTheme, gameMode, me_.total); // once per race
     if (gain) root.querySelector("h1")!.after(xpGainBox(gain));
     const cred = el("details");

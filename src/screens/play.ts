@@ -5,7 +5,7 @@ import { getMode, type Mode } from "../game/levels";
 import { awardXp, type XpGain } from "../game/progress";
 import { xpGainBox } from "./xp";
 import { showReveal } from "./reveal";
-import { correctFeedback, goFeedback, tickFeedback, wrongFeedback, winFeedback } from "../feedback";
+import { correctFeedback, goFeedback, playMusic, stopMusic, tickFeedback, wrongFeedback, winFeedback } from "../feedback";
 import { confetti, countUp, flash, floatText, imagePreview, nudgeHint, paintTimer, rating, replay } from "../animate";
 import { previewMsFor } from "../game/preview";
 import { renderShareButton } from "./share";
@@ -235,6 +235,7 @@ function playRound(
     // Round 1: scroll through every image first, then the countdown.
     if (index === 0 && !previewed) {
       previewed = true;
+      playMusic("scroll");
       imagePreview({
         host: el,
         feed,
@@ -244,6 +245,7 @@ function playRound(
         ms: previewMsFor(match.feed.length),
         alive: () => root.contains(el),
         onDone: () => {
+          stopMusic();
           counting = false; // let the countdown itself run now
           runCountdown();
         },
