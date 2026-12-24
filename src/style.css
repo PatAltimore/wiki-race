@@ -555,3 +555,8 @@ body::after { width: 26rem; height: 26rem; right: -10rem; bottom: 4vh; backgroun
 /* Difficulty buttons: title on one line, the small text under it (a later .btn rule had made them inline) */
 .btn.mode-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; text-align: left; }
 .btn.mode-btn .mode-top { display: flex; align-items: center; }
+
+/* Theme buttons: name on the first line, level bar and XP under it, both left-aligned */
+.btn.theme-btn { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0.3rem; text-align: left; }
+.btn.theme-btn .levelbar { justify-content: flex-start; flex: none; }
+.btn.theme-btn > span:first-child { display: flex; align-items: center; }
