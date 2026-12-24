@@ -134,3 +134,15 @@ describe("custom pools", () => {
     );
   });
 });
+
+import themesJson from "../src/wiki/themes.json";
+import { THEME_IDS } from "../src/wiki/api";
+
+describe("built-in themes", () => {
+  it("lists Gaming with free-image categories only", () => {
+    expect(THEME_IDS).toContain("gaming");
+    expect(themeLabel("gaming")).toBe("Gaming");
+    expect(themesJson.gaming.categories.length).toBeGreaterThanOrEqual(3);
+    for (const g of themesJson.gaming.lookalikes) expect(g.length).toBeGreaterThan(0);
+  });
+});

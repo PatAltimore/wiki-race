@@ -98,5 +98,23 @@
         "Category:Sculptures by Michelangelo"
       ]
     ]
+  },
+  "gaming": {
+    "label": "Gaming",
+    "categories": [
+      "Category:Handheld game consoles",
+      "Category:Home video game consoles",
+      "Category:Open-source video games",
+      "Category:Video game developers"
+    ],
+    "lookalikes": [
+      [
+        "Category:Handheld game consoles",
+        "Category:Home video game consoles"
+      ],
+      [
+        "Category:Video game developers"
+      ]
+    ]
   }
 }
