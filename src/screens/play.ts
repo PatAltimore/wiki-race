@@ -109,7 +109,6 @@ function playRound(
       <div class="overlay countdown">
         <div class="cd-card">
           <p class="cd-round"></p>
-          <img class="cd-img" alt="" draggable="false" />
           <strong class="cd-title"></strong>
           <div class="cd-num loading">Loading images…</div>
         </div>
@@ -121,7 +120,6 @@ function playRound(
   el.querySelector(".target-title")!.textContent = round.target.title;
   el.querySelector(".cd-round")!.textContent = `Round ${index + 1} of ${match.rounds.length}`;
   el.querySelector(".cd-title")!.textContent = round.target.title;
-  el.querySelector<HTMLImageElement>(".cd-img")!.src = round.target.thumbUrl;
 
   const hintBtn = el.querySelector<HTMLButtonElement>(".hint-btn")!;
   const hintEl = el.querySelector<HTMLElement>(".hint")!;

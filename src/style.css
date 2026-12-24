@@ -285,8 +285,7 @@ select.input { appearance: auto; }
 .overlay.countdown.leaving { opacity: 0; transform: scale(1.06); pointer-events: none; }
 .cd-card { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; width: min(20rem, 88vw); text-align: center; }
 .cd-round { margin: 0; color: var(--muted); font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; }
-.cd-img { width: min(15rem, 60vw); aspect-ratio: 1; object-fit: cover; border: 1px solid var(--border); padding: 3px; background: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2); animation: popIn 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
-.cd-title { font-family: var(--serif); font-weight: 400; font-size: 1.6rem; line-height: 1.2; overflow-wrap: anywhere; color: #000; }
+.cd-title { font-family: var(--serif); font-weight: 400; font-size: 2.2rem; animation: popIn 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both; line-height: 1.2; overflow-wrap: anywhere; color: #000; }
 .cd-num { font-family: var(--serif); font-size: 5rem; line-height: 1; min-height: 5rem; color: var(--accent); font-weight: 700; display: flex; align-items: center; }
 .cd-num.loading { font-size: 1rem; font-weight: 400; color: var(--muted); animation: pulse 1s ease-in-out infinite; }
 .cd-num.go { color: var(--ok); }
@@ -345,7 +344,7 @@ select.input { appearance: auto; }
 
 @media (prefers-reduced-motion: reduce) {
   .screen, .round, .menu > *, .mp-body > *, .results li, .feed.enter .card, .card.correct, .card.wrong,
-  .timer.low, .timer.penalty, .floaty, .overlay.end, .overlay.end *, .overlay.countdown, .cd-img, .cd-num, .confetti i {
+  .timer.low, .timer.penalty, .floaty, .overlay.end, .overlay.end *, .overlay.countdown, .cd-num, .confetti i {
     animation: none !important;
   }
   .feed.pre .card { opacity: 1; }
