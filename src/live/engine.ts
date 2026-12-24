@@ -16,6 +16,14 @@ import {
 /** Pause after "prepare" so every client can start from the same moment. */
 /** Between "go" being announced and the clock starting: the clients' 3-2-1 countdown. */
 export const GO_DELAY_MS = 3000;
+/**
+ * Before the first round everyone gets a quick scroll through all the images, so they can
+ * see what's in the feed. About 120 ms per image, within these limits.
+ */
+export function previewMsFor(images: number): number {
+  return Math.min(6000, Math.max(2500, images * 120));
+}
+
 /** A lobby player who drops (say, to open a messaging app) keeps their seat this long. */
 export const AWAY_MS = 5 * 60_000;
 /** Start anyway if someone's images are slow to load. */
@@ -294,10 +302,13 @@ export class RoomEngine {
     if (this.phase !== "prepare") return;
     this.clearTimers();
     this.phase = "running";
-    this.goAt = this.deps.now() + GO_DELAY_MS;
-    this.lastGo = { t: "go", index: this.index, startAt: this.goAt, limitMs: ROUND_LIMIT_MS };
+    // Round 1 starts with the image preview; the 3-2-1 countdown comes right after it.
+    const previewMs = this.index === 0 ? previewMsFor(this.match!.feed.length) : 0;
+    const delay = previewMs + GO_DELAY_MS;
+    this.goAt = this.deps.now() + delay;
+    this.lastGo = { t: "go", index: this.index, startAt: this.goAt, limitMs: ROUND_LIMIT_MS, previewMs };
     this.broadcast(this.lastGo);
-    this.cancelTimers.push(this.deps.setTimer(() => this.endRound(), GO_DELAY_MS + ROUND_LIMIT_MS));
+    this.cancelTimers.push(this.deps.setTimer(() => this.endRound(), delay + ROUND_LIMIT_MS));
     this.maybeEndRound(); // nobody connected, say
   }
 

@@ -71,7 +71,14 @@ export type ServerMsg =
       columns: number;
     }
   | { t: "hint"; index: number; text: string }
-  | { t: "go"; index: number; startAt: number; limitMs: number }
+  | {
+      t: "go";
+      index: number;
+      startAt: number;
+      limitMs: number;
+      /** Round 1 only: scroll through every image for this long, then the 3-2-1 countdown. */
+      previewMs?: number;
+    }
   | { t: "progress"; index: number; players: ProgressEntry[] }
   | { t: "tapped"; index: number; card: number; correct: boolean; penaltyMs: number; foundMs: number | null }
   | {

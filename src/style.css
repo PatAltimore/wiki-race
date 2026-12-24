@@ -350,3 +350,17 @@ select.input { appearance: auto; }
   }
   .feed.pre .card { opacity: 1; }
 }
+
+/* live race: the image preview before round 1 */
+.overlay.peek { opacity: 0; pointer-events: none; }
+.feed.previewing { pointer-events: none; }
+.preview-banner {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 12; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 0.1rem;
+  padding: max(0.6rem, env(safe-area-inset-top)) 1rem 0.7rem;
+  background: rgba(234, 243, 255, 0.96); border-bottom: 1px solid var(--frame); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  animation: riseIn 0.35s ease-out both;
+}
+.preview-banner span { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.preview-banner strong { font-family: var(--serif); font-weight: 400; font-size: 1.9rem; line-height: 1.15; color: #000; overflow-wrap: anywhere; }
+.preview-banner small { color: var(--muted); }

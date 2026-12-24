@@ -70,4 +70,67 @@ describe("custom pools", () => {
     const { client } = make(2, [], 0);
     await expect(client.fetchPool("cat:Parent", 20)).rejects.toThrow(/only has 2 usable images/);
   });
+
+  it("walks down through several levels of subcategories for broad categories", async () => {
+    // Root and "by X" categories have no pages; only the third level has images.
+    const tree: Record<string, string[]> = {
+      "Category:Broad": ["Category:Broad by A", "Category:Broad by B"],
+      "Category:Broad by A": ["Category:Broad A one"],
+      "Category:Broad by B": [],
+      "Category:Broad A one": ["Category:Leaf"],
+      "Category:Leaf": [],
+    };
+    const calls: string[] = [];
+    const client = new WikiClient({
+      sleep: async () => {},
+      fetchFn: (async (u: string) => {
+        const q = new URL(u).searchParams;
+        if (q.get("cmtype") === "subcat") {
+          calls.push(`subs ${q.get("cmtitle")}`);
+          return json({ query: { categorymembers: (tree[q.get("cmtitle")!] ?? []).map((title) => ({ title })) } });
+        }
+        const t = q.get("gcmtitle")!;
+        calls.push(`pages ${t}`);
+        const n = t === "Category:Leaf" ? 25 : 0;
+        return json({ query: { pages: Array.from({ length: n }, (_, i) => page(i + 1)) } });
+      }) as unknown as typeof fetch,
+    });
+    const pool = await client.fetchPool("cat:Broad", 20);
+    expect(pool).toHaveLength(25);
+    expect(calls).toContain("pages Category:Leaf");
+  });
+
+  it("skips maintenance subcategories", async () => {
+    const asked: string[] = [];
+    const client = new WikiClient({
+      sleep: async () => {},
+      fetchFn: (async (u: string) => {
+        const q = new URL(u).searchParams;
+        if (q.get("cmtype") === "subcat") {
+          return json({ query: { categorymembers: [{ title: "Category:Broad stubs" }, { title: "Category:Broad templates" }, { title: "Category:Real" }] } });
+        }
+        asked.push(q.get("gcmtitle")!);
+        return json({ query: { pages: q.get("gcmtitle") === "Category:Real" ? Array.from({ length: 30 }, (_, i) => page(i + 1)) : [] } });
+      }) as unknown as typeof fetch,
+    });
+    await client.fetchPool("cat:Broad", 20);
+    expect(asked).toEqual(["Category:Broad", "Category:Real"]);
+  });
+
+  it("suggests real categories when the name doesn't exist", async () => {
+    const client = new WikiClient({
+      sleep: async () => {},
+      fetchFn: (async (u: string) => {
+        const q = new URL(u).searchParams;
+        if (q.get("prop") === "categoryinfo") return json({ query: { pages: [{ title: "Category:Celebs", missing: true }] } });
+        if (q.get("list") === "search") {
+          return json({ query: { search: [{ title: "Category:Celebrity chefs" }, { title: "Category:Celebrity families" }] } });
+        }
+        return json({ query: { pages: [], categorymembers: [] } });
+      }) as unknown as typeof fetch,
+    });
+    await expect(client.fetchPool("cat:Celebs", 20)).rejects.toThrow(
+      /no Wikipedia category called "Celebs".*Did you mean: Celebrity chefs, Celebrity families\?/,
+    );
+  });
 });

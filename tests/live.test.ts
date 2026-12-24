@@ -3,6 +3,7 @@ import {
   BETWEEN_MS,
   AWAY_MS,
   GO_DELAY_MS,
+  previewMsFor,
   PREPARE_TIMEOUT_MS,
   RoomEngine,
   type EngineDeps,
@@ -30,6 +31,9 @@ function fakeMatch(): Match {
   };
 }
 const TARGET = (r: number) => r + 3;
+
+/** Round 1 has the image preview before the countdown; later rounds only have the countdown. */
+const FIRST = GO_DELAY_MS + previewMsFor(30);
 
 function setup(opts: { build?: () => Promise<Match> } = {}) {
   let t = 1_000_000;
@@ -193,7 +197,8 @@ describe("a round", () => {
     expect(s.msgs("a", "go")).toHaveLength(0); // c not ready yet
     s.send("c", { t: "ready" });
     const go = s.last("a", "go");
-    expect(go.startAt).toBe(s.now() + GO_DELAY_MS);
+    expect(go.startAt).toBe(s.now() + FIRST);
+    expect(go.previewMs).toBe(previewMsFor(30));
     expect(s.last("c", "go").startAt).toBe(go.startAt);
   });
 
@@ -211,10 +216,23 @@ describe("a round", () => {
     expect(s.msgs("a", "tapped")).toHaveLength(0);
   });
 
+  it("previews the images before round 1 only, scaled to the feed size", async () => {
+    expect(previewMsFor(5)).toBe(2500);
+    expect(previewMsFor(30)).toBe(3600);
+    expect(previewMsFor(100)).toBe(6000);
+    const s = lobby3();
+    await startGame(s);
+    s.advance(FIRST + 1000);
+    for (const id of ["a", "b", "c"]) s.send(id, { t: "tap", index: TARGET(0) });
+    s.advance(BETWEEN_MS);
+    for (const id of ["a", "b", "c"]) s.send(id, { t: "ready" });
+    expect(s.last("a", "go")).toMatchObject({ index: 1, previewMs: 0 });
+  });
+
   it("scores a correct tap from server time", async () => {
     const s = lobby3();
     await startGame(s);
-    s.advance(GO_DELAY_MS + 3000);
+    s.advance(FIRST + 3000);
     s.send("a", { t: "tap", index: TARGET(0) });
     const t = s.last("a", "tapped");
     expect(t).toMatchObject({ correct: true, foundMs: 3000 });
@@ -226,7 +244,7 @@ describe("a round", () => {
     await startGame(s);
     expect(JSON.stringify(s.last("a", "prepare"))).not.toContain("Desc");
     expect(s.last("a", "prepare").target.hasHint).toBe(true);
-    s.advance(GO_DELAY_MS + 2000);
+    s.advance(FIRST + 2000);
     s.send("a", { t: "hint" });
     expect(s.last("a", "hint").text).toMatch(/^Desc /);
     expect(s.msgs("b", "hint")).toHaveLength(0);
@@ -249,7 +267,7 @@ describe("a round", () => {
   it("charges 2 s per wrong tap and ignores repeats of the same card", async () => {
     const s = lobby3();
     await startGame(s);
-    s.advance(GO_DELAY_MS + 1000);
+    s.advance(FIRST + 1000);
     s.send("a", { t: "tap", index: 0 });
     s.send("a", { t: "tap", index: 0 }); // repeat ignored
     s.send("a", { t: "tap", index: 1 });
@@ -263,7 +281,7 @@ describe("a round", () => {
   it("does not let progress messages leak which card others tapped", async () => {
     const s = lobby3();
     await startGame(s);
-    s.advance(GO_DELAY_MS + 500);
+    s.advance(FIRST + 500);
     s.send("a", { t: "tap", index: 7 });
     expect(JSON.stringify(s.last("b", "progress"))).not.toContain('"card"');
     expect(s.msgs("b", "tapped")).toHaveLength(0);
@@ -272,7 +290,7 @@ describe("a round", () => {
   it("rejects out-of-range or non-integer taps", async () => {
     const s = lobby3();
     await startGame(s);
-    s.advance(GO_DELAY_MS + 10);
+    s.advance(FIRST + 10);
     s.send("a", { t: "tap", index: 30 });
     s.send("a", { t: "tap", index: -1 });
     s.send("a", { t: "tap", index: 1.5 });
@@ -283,7 +301,7 @@ describe("a round", () => {
   it("ends early when everyone has found it, and scores and reveals", async () => {
     const s = lobby3();
     await startGame(s);
-    s.advance(GO_DELAY_MS + 3000);
+    s.advance(FIRST + 3000);
     s.send("a", { t: "tap", index: TARGET(0) }); // 3.0 s -> 900
     s.advance(3000);
     s.send("b", { t: "tap", index: TARGET(0) }); // 6.0 s -> 800
@@ -301,7 +319,7 @@ describe("a round", () => {
   it("ends at the 30 s limit with 0 points for anyone who has not found it", async () => {
     const s = lobby3();
     await startGame(s);
-    s.advance(GO_DELAY_MS + 2000);
+    s.advance(FIRST + 2000);
     s.send("a", { t: "tap", index: TARGET(0) });
     s.advance(40_000);
     const end = s.last("b", "round_end");
@@ -312,7 +330,7 @@ describe("a round", () => {
   it("a wrong-tap penalty can push a late find to 0 points", async () => {
     const s = lobby3();
     await startGame(s);
-    s.advance(GO_DELAY_MS + 100);
+    s.advance(FIRST + 100);
     s.send("a", { t: "tap", index: 0 }); // +2 s
     s.advance(28_000);
     s.send("a", { t: "tap", index: TARGET(0) }); // 28.0 + 2.0 = 30 s -> out
@@ -322,7 +340,7 @@ describe("a round", () => {
   it("does not wait for players who disconnect", async () => {
     const s = lobby3();
     await startGame(s);
-    s.advance(GO_DELAY_MS + 1000);
+    s.advance(FIRST + 1000);
     s.send("a", { t: "tap", index: TARGET(0) });
     s.send("b", { t: "tap", index: TARGET(0) });
     s.engine.disconnect("c");
@@ -334,7 +352,7 @@ describe("a round", () => {
   it("a reconnecting player is brought back into the current round", async () => {
     const s = lobby3();
     await startGame(s);
-    s.advance(GO_DELAY_MS + 1000);
+    s.advance(FIRST + 1000);
     s.engine.disconnect("b");
     const before = s.msgs("b").length;
     expect(s.join("b")).toBeNull();
@@ -351,7 +369,7 @@ describe("shared feed", () => {
     const first = s.last("a", "prepare");
     expect(first.done).toEqual([]);
     for (const id of ["a", "b", "c"]) s.send(id, { t: "ready" });
-    s.advance(GO_DELAY_MS + 1000);
+    s.advance(FIRST + 1000);
     for (const id of ["a", "b", "c"]) s.send(id, { t: "tap", index: TARGET(0) });
     s.advance(BETWEEN_MS);
     const second = s.last("a", "prepare");
@@ -366,11 +384,11 @@ describe("shared feed", () => {
     s.send("a", { t: "start", theme: "food" });
     await s.flush();
     for (const id of ["a", "b", "c"]) s.send(id, { t: "ready" });
-    s.advance(GO_DELAY_MS + 1000);
+    s.advance(FIRST + 1000);
     for (const id of ["a", "b", "c"]) s.send(id, { t: "tap", index: TARGET(0) });
     s.advance(BETWEEN_MS);
     for (const id of ["a", "b", "c"]) s.send(id, { t: "ready" });
-    s.advance(GO_DELAY_MS + 1000);
+    s.advance(GO_DELAY_MS + 1000); // later rounds have no preview
     s.send("a", { t: "tap", index: TARGET(0) }); // round 1's answer
     expect(s.msgs("a", "tapped").filter((m: any) => m.index === 1)).toHaveLength(0);
     s.send("a", { t: "tap", index: TARGET(1) });
@@ -386,7 +404,7 @@ describe("whole game", () => {
     for (let r = 0; r < 5; r++) {
       expect(s.last("a", "prepare").index).toBe(r);
       for (const id of ["a", "b", "c"]) s.send(id, { t: "ready" });
-      s.advance(GO_DELAY_MS + 1000);
+      s.advance((r === 0 ? FIRST : GO_DELAY_MS) + 1000);
       for (const id of ["a", "b", "c"]) s.send(id, { t: "tap", index: TARGET(r) });
       expect(s.last("a", "round_end").index).toBe(r);
       s.advance(BETWEEN_MS);
@@ -405,7 +423,7 @@ describe("whole game", () => {
     const s = lobby3();
     await startGame(s);
     s.engine.disconnect("a");
-    s.advance(GO_DELAY_MS + 1000);
+    s.advance(FIRST + 1000);
     s.send("b", { t: "tap", index: TARGET(0) });
     s.send("c", { t: "tap", index: TARGET(0) });
     expect(s.last("b", "round_end").players.find((p: any) => p.id === "b").host).toBe(true);
