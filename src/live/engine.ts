@@ -284,6 +284,7 @@ export class RoomEngine {
       total: match.rounds.length,
       target: { title: target.title, hasHint: !!target.description },
       feed: roundFeed.map((c) => c.thumbUrl),
+      ...(this.style === "grid" ? { dims: roundFeed.map((c): [number, number] => [c.width, c.height]) } : {}),
       done: this.doneIndices(i),
       limitMs: ROUND_LIMIT_MS,
       theme: this.theme,

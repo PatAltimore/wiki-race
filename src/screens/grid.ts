@@ -7,6 +7,7 @@ import { buildGridMatch, gridPoolNeeded, type GridMatch } from "../game/grid";
 import type { RoundResult } from "../game/match";
 import { GRID_MAX_MISSES, MAX_POINTS, ROUND_LIMIT_MS, gridValue, scoreForGrid } from "../game/scoring";
 import { showReveal } from "./reveal";
+import { mountCollage } from "./collage";
 import { showSummary } from "./play";
 import { correctFeedback, playMusic, stopMusic, wrongFeedback, winFeedback } from "../feedback";
 import { confetti, countUp, flash, floatText, nudgeHint, paintTimer, rating, replay } from "../animate";
@@ -230,8 +231,10 @@ function playRound(root: HTMLElement, match: GridMatch, index: number, results: 
       }
     });
     tiles.push(tile);
-    feed.append(tile);
   });
+  // A collage: each picture at its own shape, all on one screen.
+  feed.classList.add("collage");
+  mountCollage(feed, tiles, round.options.map((c) => (c.width > 0 && c.height > 0 ? c.width / c.height : 1)));
   setTimeout(begin, PRELOAD_TIMEOUT_MS);
 }
 

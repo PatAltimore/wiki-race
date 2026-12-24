@@ -558,6 +558,8 @@ describe("grid style", () => {
     const p = s.last("a", "prepare");
     expect(p).toMatchObject({ style: "grid", done: [] });
     expect(p.feed).toHaveLength(6);
+    expect(p.dims).toHaveLength(6); // sizes for the collage layout
+    expect(p.dims[0]).toEqual([400, 400]);
     expect(s.last("a", "go").previewMs).toBe(0);
     s.advance(GO_DELAY_MS + 1000);
     s.send("a", { t: "tap", index: GT(0) });

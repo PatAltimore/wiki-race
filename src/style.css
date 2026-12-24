@@ -560,3 +560,10 @@ body::after { width: 26rem; height: 26rem; right: -10rem; bottom: 4vh; backgroun
 .btn.theme-btn { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0.3rem; text-align: left; }
 .btn.theme-btn .levelbar { justify-content: flex-start; flex: none; }
 .btn.theme-btn > span:first-child { display: flex; align-items: center; }
+
+/* ---- Grid style as a collage: each picture at its own shape, all on one screen ---- */
+.feed.grid.collage { display: flex; align-items: center; justify-content: center; }
+.collage-rows { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.crow { display: flex; gap: 6px; justify-content: center; }
+.feed.grid.collage .tile { flex: none; padding: 0; border: 1px solid var(--border-soft); box-sizing: border-box; }
+.feed.grid.collage .tile.correct { padding: 0; border: 3px solid var(--ok); }

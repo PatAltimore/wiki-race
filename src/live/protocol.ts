@@ -65,6 +65,8 @@ export type ServerMsg =
       target: { title: string; hasHint: boolean };
       /** Thumbnail URLs only: the server never says which one is the target until the round ends. */
       feed: string[];
+      /** Grid style only: [width, height] of each picture, so the board can be laid out as a collage. */
+      dims?: [number, number][];
       /** Feed indices that were the answer in earlier rounds (greyed out, not tappable). */
       done: number[];
       limitMs: number;

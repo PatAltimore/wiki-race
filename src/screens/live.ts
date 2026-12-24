@@ -14,6 +14,7 @@ import { MODES, gridLayout, isUnlocked } from "../game/levels";
 import { scoreForGrid, GRID_MAX_MISSES } from "../game/scoring";
 import { awardXp, levelOf, type XpGain } from "../game/progress";
 import { xpGainBox } from "./xp";
+import { mountCollage } from "./collage";
 import { countUp, imagePreview, nudgeHint, paintTimer, replay } from "../animate";
 import {
   correctFeedback,
@@ -455,8 +456,12 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         client.send({ t: "tap", index: i });
       });
       st.cards.push(card);
-      feed.append(card);
+      if (!grid) feed.append(card); // grid boards are placed by mountCollage
     });
+    if (grid) {
+      feed.classList.add("collage"); // each picture at its own shape, all on one screen
+      mountCollage(feed, st.cards, m.feed.map((_, i) => (m.dims?.[i]?.[0] && m.dims[i][1] ? m.dims[i][0] / m.dims[i][1] : 1)));
+    }
     setTimeout(ready, 5000); // don't hold everyone up for one slow image
     updateWorth(st);
     updateChips();
