@@ -416,7 +416,29 @@ describe("whole game", () => {
     s.send("b", { t: "again" });
     expect(s.last("b", "error").code).toBe("not_host");
     s.send("a", { t: "again" });
-    expect(s.last("c", "lobby").players.every((p: any) => p.total === 0)).toBe(true);
+    // Same category, same people: straight into building the next race.
+    expect(s.last("c", "building")).toMatchObject({ theme: "food", mode: "normal" });
+    await s.flush();
+    const next = s.last("c", "prepare");
+    expect(next.index).toBe(0);
+  });
+
+  it("play again with too few players left goes back to the lobby", async () => {
+    const s = lobby3();
+    s.send("a", { t: "start", theme: "food" });
+    await s.flush();
+    for (let r = 0; r < 5; r++) {
+      for (const id of ["a", "b", "c"]) s.send(id, { t: "ready" });
+      s.advance((r === 0 ? FIRST : GO_DELAY_MS) + 1000);
+      for (const id of ["a", "b", "c"]) s.send(id, { t: "tap", index: TARGET(r) });
+      s.advance(BETWEEN_MS);
+    }
+    s.engine.disconnect("b");
+    s.engine.disconnect("c");
+    s.send("a", { t: "again" });
+    const l = s.last("a", "lobby");
+    expect(l.players.map((p: any) => p.id)).toEqual(["a"]);
+    expect(l.players.every((p: any) => p.total === 0)).toBe(true);
   });
 
   it("promotes a new host if the host leaves mid-game", async () => {

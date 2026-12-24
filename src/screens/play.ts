@@ -25,12 +25,15 @@ export type FinishFn = (match: Match, results: RoundResult[]) => void;
 export { pickTheme };
 
 export function renderPlay(root: HTMLElement): void {
-  pickTheme(root, "Pick a theme", "#/", (theme, mode) =>
-    buildAndRun(root, theme, mode, "#/play", (match, results) => {
-      const points = results.reduce((s, r) => s + r.points, 0);
-      showSummary(root, match, results, awardXp(match.theme, match.mode, points));
-    }),
-  );
+  pickTheme(root, "Pick a theme", "#/", (theme, mode) => runSolo(root, theme, mode));
+}
+
+/** One solo match. "Play again" runs it again with the same theme and difficulty. */
+function runSolo(root: HTMLElement, theme: ThemeId, mode: Mode): void {
+  void buildAndRun(root, theme, mode, "#/play", (match, results) => {
+    const points = results.reduce((s, r) => s + r.points, 0);
+    showSummary(root, match, results, awardXp(match.theme, match.mode, points), () => runSolo(root, theme, mode));
+  });
 }
 
 /** Fetch images, build a match, play all rounds, then call onFinish. */
@@ -319,7 +322,13 @@ function showRoundEnd(
   );
 }
 
-function showSummary(root: HTMLElement, match: Match, results: RoundResult[], gain?: XpGain): void {
+function showSummary(
+  root: HTMLElement,
+  match: Match,
+  results: RoundResult[],
+  gain: XpGain | undefined,
+  playAgain: () => void,
+): void {
   const total = results.reduce((s, r) => s + r.points, 0);
   root.innerHTML = `
     <main class="screen">
@@ -327,10 +336,13 @@ function showSummary(root: HTMLElement, match: Match, results: RoundResult[], ga
       <p class="points big"></p>
       <ol class="results"></ol>
       <div id="share-slot"></div>
-      <a class="btn primary" href="#/play">Play again</a>
+      <button class="btn primary" id="again" type="button">Play again</button>
+      <button class="btn ghost" id="change" type="button">Change theme</button>
       <a class="btn ghost" href="#/">Home</a>
     </main>
   `;
+  root.querySelector("#again")!.addEventListener("click", playAgain);
+  root.querySelector("#change")!.addEventListener("click", () => renderPlay(root)); // same route, so a link would do nothing
   const totalEl = root.querySelector<HTMLElement>(".points")!;
   countUp((n) => (totalEl.textContent = `${n} points · ${themeLabel(match.theme)}`), total, 1200);
   renderShareButton(root.querySelector("#share-slot")!, {

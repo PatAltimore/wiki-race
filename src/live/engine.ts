@@ -254,6 +254,9 @@ export class RoomEngine {
     for (const p of this.players.values()) p.total = 0;
     this.match = null;
     this.phase = "lobby";
+    // Same category and difficulty with the same people: straight into the next race.
+    // With too few players left, go back to the lobby instead.
+    if (this.theme && this.connectedIds().length >= MIN_PLAYERS) return this.onStart(id, this.theme, this.mode);
     this.broadcastLobbyOrFinal();
   }
 
