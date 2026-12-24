@@ -10,7 +10,8 @@ import {
   type Wire,
 } from "../live/protocol";
 import { THEME_IDS, themeLabel, type ThemeId } from "../wiki/api";
-import { MODES, isUnlocked } from "../game/levels";
+import { MODES, gridLayout, isUnlocked } from "../game/levels";
+import { scoreForGrid, GRID_MAX_MISSES } from "../game/scoring";
 import { awardXp, levelOf, type XpGain } from "../game/progress";
 import { xpGainBox } from "./xp";
 import { countUp, imagePreview, nudgeHint, paintTimer, replay } from "../animate";
@@ -102,6 +103,8 @@ interface RoundState {
   penaltyMs: number;
   foundMs: number | null;
   out: boolean;
+  /** Grid style: wrong taps so far (each takes 25% off this round's points). */
+  misses: number;
   cards: HTMLElement[];
   chips: HTMLElement;
   timer: HTMLElement;
@@ -121,10 +124,11 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
   let ticker = 0;
   let gameTheme = "";
   let gameMode = "normal";
+  let gameStyle: "scroll" | "grid" = "scroll";
   let gain: XpGain | null = null;
   // The host's picks. The lobby is redrawn whenever a player joins or leaves, so the
   // picks live here rather than in the form, or each join would reset them.
-  const pick = { theme: "", mode: "normal" };
+  const pick = { theme: "", mode: "normal", style: "scroll" as "scroll" | "grid" };
 
   const serverNow = () => Date.now() + offset;
   const nameOf = (id: string) => players.find((p) => p.id === id)?.nickname ?? "?";
@@ -178,6 +182,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         playMusic("scroll"); // the scroll music starts while the race is being built
         gameTheme = m.theme;
         gameMode = m.mode;
+        gameStyle = m.style ?? "scroll";
         gain = null;
         return showBuilding(m.theme);
       case "prepare":
@@ -203,6 +208,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
           h.hidden = false;
         }
         round.root.querySelector(".hint-btn")?.classList.add("used");
+        updateWorth(round);
         return;
       }
       case "round_end":
@@ -286,6 +292,9 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       const sel = el("select", "input");
       for (const id of THEME_IDS) sel.append(new Option(themeLabel(id) + (id === "chaos" ? " (unfiltered)" : ""), id));
       if (pick.theme && [...sel.options].some((o) => o.value === pick.theme)) sel.value = pick.theme;
+      const styleSel = el("select", "input");
+      styleSel.append(new Option("Scroll style: scroll a feed, fastest wins", "scroll"), new Option("Grid style: one screen, misses cost 25%", "grid"));
+      styleSel.value = pick.style;
       const modeSel = el("select", "input");
       // Only difficulties your own level for the chosen theme has unlocked can be picked.
       const fillModes = () => {
@@ -294,7 +303,8 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         modeSel.replaceChildren();
         for (const m of MODES) {
           const open = isUnlocked(m, level, sel.value);
-          const o = new Option(open ? `${m.label} · ${m.blurb}` : `${m.label} (locked)`, m.id);
+          const blurb = styleSel.value === "grid" ? `${m.gridSize} photos` : m.blurb;
+          const o = new Option(open ? `${m.label} · ${blurb}` : `${m.label} (locked)`, m.id);
           o.disabled = !open;
           modeSel.append(o);
         }
@@ -306,6 +316,10 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         fillModes();
       });
       modeSel.addEventListener("change", () => (pick.mode = modeSel.value));
+      styleSel.addEventListener("change", () => {
+        pick.style = styleSel.value as "scroll" | "grid";
+        fillModes();
+      });
       // Show the saved picks again after the lobby is redrawn (it is, whenever someone joins).
       modeSel.dataset.want = pick.mode;
       fillModes();
@@ -316,8 +330,8 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       const go = el("button", "btn primary", "Start race");
       go.type = "button";
       go.disabled = players.filter((p) => p.connected).length < MIN_PLAYERS;
-      go.addEventListener("click", () => client.send({ t: "start", theme: sel.value, mode: modeSel.value }));
-      hc.append(sel, modeSel, lv, go);
+      go.addEventListener("click", () => client.send({ t: "start", theme: sel.value, mode: modeSel.value, style: styleSel.value as "scroll" | "grid" }));
+      hc.append(sel, styleSel, modeSel, lv, go);
       if (players.filter((p) => p.connected).length < MIN_PLAYERS) hc.append(el("p", "note", `Waiting for at least ${MIN_PLAYERS} players…`));
     } else {
       hc.append(el("p", "note", "Waiting for the host to start…"));
@@ -336,13 +350,16 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     stopTicker();
     gameTheme = m.theme; // also set on reconnect, when "building" isn't resent
     gameMode = m.mode;
+    gameStyle = m.style ?? "scroll";
+    const grid = gameStyle === "grid";
     progress = [];
     root.innerHTML = `
-      <div class="round">
+      <div class="round${grid ? " grid-round" : ""}">
         <header class="target-bar">
           <div class="target-main"><span class="round-no"></span><strong class="target-title"></strong></div>
           <div class="target-side"><button class="hint-btn" type="button">Hint (−25%)</button><span class="timer">0.0</span></div>
           <p class="hint"></p>
+          ${grid ? `<div class="hud"><span class="chip worth">Worth <b></b></span><span class="pips" title="Misses left before you're out"></span></div>` : ""}
           <div class="chips"></div>
           <div class="timebar-top"><div></div></div>
         </header>
@@ -375,8 +392,16 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     });
 
     const feed = r.querySelector<HTMLElement>(".feed")!;
-    feed.classList.add(`cols-${m.columns}`, "pre"); // cards pop in at GO
-    const preloadCount = PRELOAD_COUNT * m.columns;
+    if (grid) {
+      const { cols, rows } = gridLayout(m.feed.length);
+      feed.style.setProperty("--cols", String(cols));
+      feed.style.setProperty("--rows", String(rows));
+      feed.classList.add("grid", "pre");
+      const pips = r.querySelector(".pips")!;
+      for (let i = 0; i < GRID_MAX_MISSES; i++) pips.append(el("i"));
+    } else feed.classList.add(`cols-${m.columns}`, "pre"); // cards pop in at GO
+    // Grid style waits for the whole board; scroll style for the first few rows.
+    const preloadCount = grid ? m.feed.length : PRELOAD_COUNT * m.columns;
     const st: RoundState = {
       index: m.index,
       total: m.total,
@@ -385,6 +410,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       penaltyMs: 0,
       foundMs: null,
       out: false,
+      misses: 0,
       cards: [],
       chips: r.querySelector<HTMLElement>(".chips")!,
       timer: r.querySelector<HTMLElement>(".timer")!,
@@ -403,7 +429,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       client.send({ t: "ready" });
     };
     m.feed.forEach((url, i) => {
-      const card = el("button", "card");
+      const card = el("button", grid ? "card tile" : "card");
       card.style.setProperty("--i", String(Math.min(i, 12)));
       card.type = "button";
       const img = el("img");
@@ -432,6 +458,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       feed.append(card);
     });
     setTimeout(ready, 5000); // don't hold everyone up for one slow image
+    updateWorth(st);
     updateChips();
   }
 
@@ -518,11 +545,32 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       st.root.append(note);
     } else {
       card.classList.add("wrong", "shake");
+      (card as HTMLButtonElement).disabled = true;
       wrongFeedback();
       nudgeHint(st.root.querySelector<HTMLElement>(".hint-btn"));
-      st.timer.classList.add("penalty");
-      setTimeout(() => st.timer.classList.remove("penalty"), 400);
+      if (gameStyle === "grid") {
+        st.misses++;
+        st.root.querySelectorAll(".pips i")[st.misses - 1]?.classList.add("gone");
+        updateWorth(st);
+        if (m.out) {
+          st.out = true;
+          st.feed.classList.add("done");
+          st.root.append(el("div", "waiting", "Out for this round. Waiting for the others…"));
+        }
+      } else {
+        st.timer.classList.add("penalty");
+        setTimeout(() => st.timer.classList.remove("penalty"), 400);
+      }
     }
+  }
+
+  /** Grid style: what a right answer is worth right now. */
+  function updateWorth(st: RoundState): void {
+    const b = st.root.querySelector<HTMLElement>(".worth b");
+    if (!b) return;
+    const hinted = !!st.root.querySelector(".hint-btn.used");
+    b.textContent = scoreForGrid(st.misses, hinted).toLocaleString();
+    st.root.querySelector(".worth")!.classList.toggle("low", st.misses >= 2);
   }
 
   function updateChips(): void {
@@ -599,7 +647,8 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       const moved = (before.get(row.p.id) ?? rank) - rank; // positive: climbed
       const rk = el("span", "rk", ["🥇", "🥈", "🥉"][rank] ?? String(rank + 1));
       const who = el("span", "nm", row.p.nickname + (row.p.id === me ? " (you)" : ""));
-      const sub = el("small", "", row.r?.found ? `${secs(row.r.timeMs)}s${row.r.hinted ? " · hint" : ""}` : "missed");
+      const misses = gameStyle === "grid" && row.r?.wrong ? ` · ${row.r.wrong} miss${row.r.wrong === 1 ? "" : "es"}` : "";
+      const sub = el("small", "", row.r?.found ? `${secs(row.r.timeMs)}s${row.r.hinted ? " · hint" : ""}${misses}` : "missed");
       who.append(sub);
       if (moved) who.append(el("span", moved > 0 ? "up" : "down", moved > 0 ? ` ▲${moved}` : ` ▼${-moved}`));
       const pts = el("span", row.r?.points ? "pts win" : "pts", `+${row.r?.points ?? 0}`);

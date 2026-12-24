@@ -1,5 +1,7 @@
-import { ROUND_LIMIT_MS, WRONG_PENALTY_MS, scoreForRound } from "../game/scoring";
+import { GRID_MAX_MISSES, ROUND_LIMIT_MS, WRONG_PENALTY_MS, scoreForGrid, scoreForRound } from "../game/scoring";
 import type { Match } from "../game/match";
+import type { GridMatch } from "../game/grid";
+import type { Candidate } from "../wiki/types";
 import { previewMsFor } from "../game/preview";
 import { MODE_IDS, getMode } from "../game/levels";
 import {
@@ -23,12 +25,16 @@ export const PREPARE_TIMEOUT_MS = 8000;
 /** Scoreboard time between rounds. */
 export const BETWEEN_MS = 7000;
 
+/** Scroll style shares one feed for the whole race; Grid style has a fresh board each round. */
+export type LiveStyle = "scroll" | "grid";
+export type LiveMatch = Match | GridMatch;
+
 export interface EngineDeps {
   now(): number;
   /** Schedule fn; the returned function cancels it. */
   setTimer(fn: () => void, ms: number): () => void;
   send(playerId: string, msg: Wire): void;
-  build(theme: string, mode: string): Promise<Match>;
+  build(theme: string, mode: string, style: LiveStyle): Promise<LiveMatch>;
   themes: readonly string[];
 }
 
@@ -72,7 +78,8 @@ export class RoomEngine {
   private phase: Phase = "lobby";
   private theme = "";
   private mode = "normal";
-  private match: Match | null = null;
+  private style: LiveStyle = "scroll";
+  private match: LiveMatch | null = null;
   private index = 0;
   private ready = new Set<string>();
   private goAt = 0;
@@ -187,7 +194,7 @@ export class RoomEngine {
     if (this.disposed || !this.players.has(id)) return;
     switch (msg.t) {
       case "start":
-        return this.onStart(id, msg.theme, msg.mode ?? "normal");
+        return this.onStart(id, msg.theme, msg.mode ?? "normal", msg.style ?? "scroll");
       case "ready":
         if (this.phase === "prepare") {
           this.ready.add(id);
@@ -207,11 +214,12 @@ export class RoomEngine {
 
   // ---- lobby ----
 
-  private onStart(id: string, theme: string, mode: string): void {
+  private onStart(id: string, theme: string, mode: string, style: string = "scroll"): void {
     if (id !== this.hostId) return this.fail(id, "not_host", "Only the host can start.");
     if (this.phase !== "lobby") return;
     if (!this.deps.themes.includes(theme)) return this.fail(id, "bad_theme", "Unknown theme.");
     if (!MODE_IDS.includes(mode)) return this.fail(id, "bad_mode", "Unknown difficulty.");
+    if (style !== "scroll" && style !== "grid") return this.fail(id, "bad_style", "Unknown play style.");
     if (getMode(mode).lookalikes && theme === "chaos") {
       return this.fail(id, "bad_mode", "Lookalikes isn't available for Chaos.");
     }
@@ -220,10 +228,11 @@ export class RoomEngine {
     }
     this.theme = theme;
     this.mode = mode;
+    this.style = style;
     this.phase = "building";
-    this.broadcast({ t: "building", theme, mode });
+    this.broadcast({ t: "building", theme, mode, style });
     this.deps
-      .build(theme, mode)
+      .build(theme, mode, style)
       .then((match) => {
         if (this.disposed || this.phase !== "building") return;
         this.match = match;
@@ -248,7 +257,7 @@ export class RoomEngine {
     this.phase = "lobby";
     // Same category and difficulty with the same people: straight into the next race.
     // With too few players left, go back to the lobby instead.
-    if (this.theme && this.connectedIds().length >= MIN_PLAYERS) return this.onStart(id, this.theme, this.mode);
+    if (this.theme && this.connectedIds().length >= MIN_PLAYERS) return this.onStart(id, this.theme, this.mode, this.style);
     this.broadcastLobbyOrFinal();
   }
 
@@ -267,18 +276,20 @@ export class RoomEngine {
       p.tapped = new Set();
       p.hinted = false;
     }
-    const target = match.feed[match.rounds[i].targetIndex];
+    const roundFeed = this.roundFeed(i);
+    const target = roundFeed[match.rounds[i].targetIndex];
     this.lastPrepare = {
       t: "prepare",
       index: i,
       total: match.rounds.length,
       target: { title: target.title, hasHint: !!target.description },
-      feed: match.feed.map((c) => c.thumbUrl),
+      feed: roundFeed.map((c) => c.thumbUrl),
       done: this.doneIndices(i),
       limitMs: ROUND_LIMIT_MS,
       theme: this.theme,
       mode: this.mode,
       columns: getMode(this.mode).columns,
+      style: this.style,
     };
     this.lastGo = null;
     this.broadcast(this.lastPrepare);
@@ -298,7 +309,8 @@ export class RoomEngine {
     this.clearTimers();
     this.phase = "running";
     // Round 1 starts with the image preview; the 3-2-1 countdown comes right after it.
-    const previewMs = this.index === 0 ? previewMsFor(this.match!.feed.length) : 0;
+    // Grid style has no scroll to preview: everything is on one screen.
+    const previewMs = this.index === 0 && this.style === "scroll" ? previewMsFor(this.match!.feed.length) : 0;
     const delay = previewMs + GO_DELAY_MS;
     this.goAt = this.deps.now() + delay;
     this.lastGo = { t: "go", index: this.index, startAt: this.goAt, limitMs: ROUND_LIMIT_MS, previewMs };
@@ -312,7 +324,7 @@ export class RoomEngine {
     const p = this.players.get(id)!;
     const match = this.match!;
     const targetIndex = match.rounds[this.index].targetIndex;
-    if (!Number.isInteger(card) || (card as number) < 0 || (card as number) >= match.feed.length) return;
+    if (!Number.isInteger(card) || (card as number) < 0 || (card as number) >= this.roundFeed(this.index).length) return;
     const idx = card as number;
     if (this.doneIndices(this.index).includes(idx)) return; // an earlier answer: no penalty, no effect
     const now = this.deps.now();
@@ -331,8 +343,10 @@ export class RoomEngine {
       this.out(id, { t: "tapped", index: this.index, card: idx, correct: true, penaltyMs: p.penaltyMs, foundMs: elapsed });
     } else {
       p.wrong++;
-      p.penaltyMs += WRONG_PENALTY_MS;
-      this.out(id, { t: "tapped", index: this.index, card: idx, correct: false, penaltyMs: p.penaltyMs, foundMs: null });
+      // Scroll style costs seconds; Grid style costs points (see scoreForGrid) and four misses end the round.
+      if (this.style === "grid") p.out = p.wrong >= GRID_MAX_MISSES;
+      else p.penaltyMs += WRONG_PENALTY_MS;
+      this.out(id, { t: "tapped", index: this.index, card: idx, correct: false, penaltyMs: p.penaltyMs, foundMs: null, out: p.out || undefined });
     }
     this.broadcastProgress();
     this.maybeEndRound();
@@ -342,7 +356,7 @@ export class RoomEngine {
   private onHint(id: string): void {
     const p = this.players.get(id)!;
     if (this.phase !== "running" || p.foundMs !== null || p.out) return;
-    const target = this.match!.feed[this.match!.rounds[this.index].targetIndex];
+    const target = this.roundFeed(this.index)[this.match!.rounds[this.index].targetIndex];
     if (!target.description) return;
     p.hinted = true;
     this.out(id, { t: "hint", index: this.index, text: target.description });
@@ -361,12 +375,12 @@ export class RoomEngine {
     this.clearTimers();
     const match = this.match!;
     const targetIndex = match.rounds[this.index].targetIndex;
-    const target = match.feed[targetIndex];
+    const target = this.roundFeed(this.index)[targetIndex];
     const results = [...this.players.values()].map((p) => {
       const found = p.foundMs !== null;
-      const points = found ? scoreForRound(p.foundMs!, p.hinted) : 0;
+      const points = !found ? 0 : this.style === "grid" ? scoreForGrid(p.wrong, p.hinted) : scoreForRound(p.foundMs!, p.hinted);
       p.total += points;
-      return { id: p.id, found, timeMs: p.foundMs ?? ROUND_LIMIT_MS, points, hinted: p.hinted };
+      return { id: p.id, found, timeMs: p.foundMs ?? ROUND_LIMIT_MS, points, hinted: p.hinted, wrong: p.wrong };
     });
     this.phase = "between";
     this.nextAt = this.deps.now() + BETWEEN_MS;
@@ -399,14 +413,14 @@ export class RoomEngine {
   /** A player who reconnects after asking for the hint gets it again. */
   private resendHint(id: string): void {
     if (!this.players.get(id)?.hinted) return;
-    const target = this.match!.feed[this.match!.rounds[this.index].targetIndex];
+    const target = this.roundFeed(this.index)[this.match!.rounds[this.index].targetIndex];
     this.out(id, { t: "hint", index: this.index, text: target.description });
   }
 
   private sync(id: string): void {
     switch (this.phase) {
       case "building":
-        return this.out(id, { t: "building", theme: this.theme, mode: this.mode });
+        return this.out(id, { t: "building", theme: this.theme, mode: this.mode, style: this.style });
       case "prepare":
         if (this.lastPrepare) this.out(id, this.lastPrepare);
         return;
@@ -461,7 +475,14 @@ export class RoomEngine {
     }));
   }
 
+  /** The pictures on screen in this round: the shared feed, or this round's own board. */
+  private roundFeed(round: number): Candidate[] {
+    const r = this.match!.rounds[round] as { options?: Candidate[] };
+    return r.options ?? this.match!.feed;
+  }
+
   private doneIndices(round: number): number[] {
+    if (this.style === "grid") return []; // every round has a new board, so nothing is greyed out
     return this.match ? this.match.rounds.slice(0, round).map((r) => r.targetIndex) : [];
   }
 

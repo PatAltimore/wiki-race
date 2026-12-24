@@ -13,7 +13,7 @@ export interface PlayerInfo {
 
 export type ClientMsg =
   | { t: "hello"; playerId: string; nickname: string; create?: boolean }
-  | { t: "start"; theme: string; mode?: string }
+  | { t: "start"; theme: string; mode?: string; style?: "scroll" | "grid" }
   | { t: "ready" }
   | { t: "tap"; index: number }
   | { t: "hint" }
@@ -35,6 +35,8 @@ export interface RoundPlayerResult {
   points: number;
   /** Used the hint, so the points are 25% lower. */
   hinted?: boolean;
+  /** Wrong taps this round (Grid style takes 25% off per miss). */
+  wrong?: number;
 }
 
 export type ErrorCode =
@@ -46,6 +48,7 @@ export type ErrorCode =
   | "too_few"
   | "bad_theme"
   | "bad_mode"
+  | "bad_style"
   | "build_failed"
   | "bad_message";
 
@@ -53,7 +56,7 @@ export type ErrorCode =
 export type ServerMsg =
   | { t: "welcome"; you: string; code: string }
   | { t: "lobby"; players: PlayerInfo[] }
-  | { t: "building"; theme: string; mode: string }
+  | { t: "building"; theme: string; mode: string; style?: "scroll" | "grid" }
   | {
       t: "prepare";
       index: number;
@@ -69,6 +72,8 @@ export type ServerMsg =
       theme: string;
       mode: string;
       columns: number;
+      /** Grid style: `feed` is this round's board and there is no preview. Missing means scroll. */
+      style?: "scroll" | "grid";
     }
   | { t: "hint"; index: number; text: string }
   | {
@@ -80,7 +85,16 @@ export type ServerMsg =
       previewMs?: number;
     }
   | { t: "progress"; index: number; players: ProgressEntry[] }
-  | { t: "tapped"; index: number; card: number; correct: boolean; penaltyMs: number; foundMs: number | null }
+  | {
+      t: "tapped";
+      index: number;
+      card: number;
+      correct: boolean;
+      penaltyMs: number;
+      foundMs: number | null;
+      /** Grid style: that was your fourth miss, so you're out for the round. */
+      out?: boolean;
+    }
   | {
       t: "round_end";
       index: number;

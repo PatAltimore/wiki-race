@@ -1,7 +1,8 @@
-import { RoomEngine, type LobbySnapshot } from "../src/live/engine";
+import { RoomEngine, type LiveMatch, type LiveStyle, type LobbySnapshot } from "../src/live/engine";
 import { normalizeRoomCode, type ClientMsg } from "../src/live/protocol";
 import { THEME_IDS, WikiClient, type ThemeId } from "../src/wiki/api";
-import { buildMatch, type Match } from "../src/game/match";
+import { buildMatch } from "../src/game/match";
+import { buildGridMatch, gridPoolNeeded } from "../src/game/grid";
 import { getMode, type ModeId } from "../src/game/levels";
 
 export interface Env {
@@ -46,9 +47,13 @@ const wikiFetch: typeof fetch = (input, init) =>
     headers: { ...(init?.headers as Record<string, string>), "User-Agent": "WikiRace-live/0.1 (open-source game)" },
   });
 
-async function buildLiveMatch(theme: string, modeId: string): Promise<Match> {
+async function buildLiveMatch(theme: string, modeId: string, style: LiveStyle): Promise<LiveMatch> {
   const mode = getMode(modeId);
   const client = new WikiClient({ fetchFn: wikiFetch });
+  if (style === "grid") {
+    const pool = await client.fetchPool(theme as ThemeId, Math.max(20, gridPoolNeeded(mode.id) + 5), mode.lookalikes);
+    return buildGridMatch(theme as ThemeId, pool, Math.random, mode.id as ModeId);
+  }
   const spare = mode.lookalikes ? 0 : 10;
   const pool = await client.fetchPool(theme as ThemeId, mode.feedSize + spare, mode.lookalikes);
   return buildMatch(theme as ThemeId, pool, Math.random, mode.id as ModeId);

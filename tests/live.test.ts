@@ -509,3 +509,78 @@ describe("whole game", () => {
     expect(s.msgs("a")).toHaveLength(n);
   });
 });
+
+describe("grid style", () => {
+  /** Five boards of 6 pictures; in round r the target sits at board position (r + 1) % 6. */
+  function gridMatch() {
+    return {
+      theme: "food",
+      mode: "normal",
+      feed: Array.from({ length: 30 }, (_, i) => cand(i)),
+      rounds: Array.from({ length: 5 }, (_, r) => ({
+        target: cand(r * 6 + ((r + 1) % 6)),
+        options: Array.from({ length: 6 }, (_, k) => cand(r * 6 + k)),
+        targetIndex: (r + 1) % 6,
+      })),
+    } as never;
+  }
+  const GT = (r: number) => (r + 1) % 6;
+  const built: string[] = [];
+
+  async function gridGame() {
+    const s = setup({
+      build: async (_t?: string, _m?: string, style?: string) => {
+        built.push(String(style));
+        return gridMatch();
+      },
+    } as never);
+    s.join("a", true);
+    s.join("b");
+    s.send("a", { t: "start", theme: "food", mode: "normal", style: "grid" });
+    await s.flush();
+    for (const id of ["a", "b"]) s.send(id, { t: "ready" });
+    return s;
+  }
+
+  it("rejects an unknown style and passes the style to the builder", async () => {
+    const s = setup();
+    s.join("a", true);
+    s.join("b");
+    s.send("a", { t: "start", theme: "food", style: "spiral" as never });
+    expect(s.last("a", "error").code).toBe("bad_style");
+    const g = await gridGame();
+    expect(built).toContain("grid");
+    expect(g.last("a", "building").style).toBe("grid");
+  });
+
+  it("sends each round's own board, nothing greyed out, and no preview", async () => {
+    const s = await gridGame();
+    const p = s.last("a", "prepare");
+    expect(p).toMatchObject({ style: "grid", done: [] });
+    expect(p.feed).toHaveLength(6);
+    expect(s.last("a", "go").previewMs).toBe(0);
+    s.advance(GO_DELAY_MS + 1000);
+    s.send("a", { t: "tap", index: GT(0) });
+    s.send("b", { t: "tap", index: GT(0) });
+    s.advance(8000); // round ends once everyone is done, then the next board arrives
+    const next = s.last("a", "prepare");
+    expect(next.index).toBe(1);
+    expect(next.feed[0]).toBe("https://upload.wikimedia.org/6.jpg"); // board 2 starts at picture 6
+  });
+
+  it("takes 25% per miss instead of time, and four misses put you out", async () => {
+    const s = await gridGame();
+    s.advance(GO_DELAY_MS + 2000);
+    const wrong = [0, 1, 2, 3, 4, 5].filter((i) => i !== GT(0));
+    s.send("a", { t: "tap", index: wrong[0] });
+    expect(s.last("a", "tapped")).toMatchObject({ correct: false, penaltyMs: 0 });
+    s.send("a", { t: "tap", index: GT(0) });
+    for (const i of wrong.slice(0, 4)) s.send("b", { t: "tap", index: i });
+    expect((s.msgs("b", "tapped").slice(-1)[0] as any).out).toBe(true);
+    s.send("b", { t: "tap", index: GT(0) }); // already out: ignored
+    expect(s.last("a", "round_end")).toBeTruthy();
+    const end = s.last("a", "round_end");
+    expect(end.results.find((r: any) => r.id === "a")).toMatchObject({ found: true, points: 750, wrong: 1 });
+    expect(end.results.find((r: any) => r.id === "b")).toMatchObject({ found: false, points: 0, wrong: 4 });
+  });
+});

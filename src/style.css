@@ -547,3 +547,7 @@ body::after { width: 26rem; height: 26rem; right: -10rem; bottom: 4vh; backgroun
 .home .btn small { display: block; font-weight: 400; color: var(--muted); font-size: 0.78rem; margin-top: 0.1rem; }
 .home .btn.primary small { color: rgba(255, 255, 255, 0.85); }
 @media (prefers-reduced-motion: reduce) { .feed.grid.enter .tile, .tile.shake, .tile.correct { animation: none !important; } }
+
+/* Live grid board: the bottom banner sits under the grid instead of covering its last row */
+.grid-round .waiting { position: static; flex: none; }
+.feed.grid .card.tile { aspect-ratio: auto; width: auto; }
