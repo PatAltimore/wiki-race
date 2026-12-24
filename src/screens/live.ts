@@ -119,6 +119,9 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
   let gameTheme = "";
   let gameMode = "normal";
   let gain: XpGain | null = null;
+  // The host's picks. The lobby is redrawn whenever a player joins or leaves, so the
+  // picks live here rather than in the form, or each join would reset them.
+  const pick = { theme: "", cat: "", mode: "normal", typing: false };
 
   const serverNow = () => Date.now() + offset;
   const nameOf = (id: string) => players.find((p) => p.id === id)?.nickname ?? "?";
@@ -279,13 +282,15 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       const catIn = el("input", "input");
       catIn.placeholder = "Wikipedia category, e.g. Castles in Wales";
       catIn.maxLength = 100;
-      catIn.hidden = true;
+      if (pick.theme && [...sel.options].some((o) => o.value === pick.theme)) sel.value = pick.theme;
+      catIn.value = pick.cat;
+      catIn.hidden = sel.value !== "custom";
       const themeValue = () => (sel.value === "custom" ? (customId(catIn.value) ?? "") : sel.value);
       const modeSel = el("select", "input");
       // Only difficulties your own level for the chosen theme has unlocked can be picked.
       const fillModes = () => {
         const level = levelOf(sel.value);
-        const prev = modeSel.value;
+        const prev = modeSel.value || modeSel.dataset.want || "normal";
         modeSel.replaceChildren();
         for (const m of MODES) {
           const open = isUnlocked(m, level, sel.value === "custom" ? "cat:x" : sel.value);
@@ -294,12 +299,23 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
           modeSel.append(o);
         }
         modeSel.value = [...modeSel.options].some((o) => o.value === prev && !o.disabled) ? prev : "normal";
+        pick.mode = modeSel.value;
       };
       sel.addEventListener("change", () => {
+        pick.theme = sel.value;
         catIn.hidden = sel.value !== "custom";
+        if (sel.value === "custom") catIn.focus();
         fillModes();
       });
-      catIn.addEventListener("input", fillModes);
+      catIn.addEventListener("input", () => {
+        pick.cat = catIn.value;
+        fillModes();
+      });
+      catIn.addEventListener("focus", () => (pick.typing = true));
+      catIn.addEventListener("blur", () => (pick.typing = false));
+      modeSel.addEventListener("change", () => (pick.mode = modeSel.value));
+      // Show the saved difficulty again after the lobby is redrawn.
+      modeSel.dataset.want = pick.mode;
       fillModes();
       const lv = el("p", "note");
       const showLv = () =>
@@ -322,6 +338,10 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         client.send({ t: "start", theme, mode: modeSel.value });
       });
       hc.append(sel, catIn, modeSel, lv, go);
+      if (pick.typing && !catIn.hidden) {
+        catIn.focus(); // keep typing through a join
+        catIn.setSelectionRange(catIn.value.length, catIn.value.length);
+      }
       if (players.filter((p) => p.connected).length < MIN_PLAYERS) hc.append(el("p", "note", `Waiting for at least ${MIN_PLAYERS} players…`));
     } else {
       hc.append(el("p", "note", "Waiting for the host to start…"));
