@@ -6,7 +6,8 @@ import { awardXp, type XpGain } from "../game/progress";
 import { xpGainBox } from "./xp";
 import { showReveal } from "./reveal";
 import { correctFeedback, goFeedback, tickFeedback, wrongFeedback, winFeedback } from "../feedback";
-import { confetti, countUp, floatText, rating, replay } from "../animate";
+import { confetti, countUp, floatText, imagePreview, rating, replay } from "../animate";
+import { previewMsFor } from "../game/preview";
 import { renderShareButton } from "./share";
 import { buildMatch, roundView, type Match, type RoundResult } from "../game/match";
 import {
@@ -181,16 +182,35 @@ function playRound(
     started = true;
     startAt = performance.now();
     feed.classList.remove("pre");
-    feed.classList.add("enter");
+    if (!previewed) feed.classList.add("enter"); // already on screen after the preview
     requestAnimationFrame(tick);
   };
 
   // 3, 2, 1, GO over the target, then the clock starts as the feed pops in.
   let counting = false;
+  let previewed = false;
   const runCountdown = () => {
     if (counting || !root.contains(el)) return;
     counting = true;
     cdNum.classList.remove("loading");
+    // Round 1: scroll through every image first, then the countdown.
+    if (index === 0 && !previewed) {
+      previewed = true;
+      imagePreview({
+        host: el,
+        feed,
+        overlay: countdown,
+        category: themeLabel(match.theme),
+        count: match.feed.length,
+        ms: previewMsFor(match.feed.length),
+        alive: () => root.contains(el),
+        onDone: () => {
+          counting = false; // let the countdown itself run now
+          runCountdown();
+        },
+      });
+      return;
+    }
     const steps = ["3", "2", "1", "GO!"];
     let i = 0;
     const step = () => {

@@ -14,7 +14,7 @@ import { customId } from "../wiki/custom";
 import { MODES, isUnlocked } from "../game/levels";
 import { awardXp, levelOf, type XpGain } from "../game/progress";
 import { xpGainBox } from "./xp";
-import { replay } from "../animate";
+import { imagePreview, replay } from "../animate";
 import {
   correctFeedback,
   fanfareFeedback,
@@ -457,38 +457,6 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     updateChips();
   }
 
-  /** Scroll the whole feed past, fast, with the category shown, then return to the top. */
-  function preview(st: RoundState, ms: number): void {
-    const banner = el("div", "preview-banner");
-    banner.append(
-      el("span", "", "Category"),
-      el("strong", "", themeLabel(gameTheme as ThemeId)),
-      el("small", "", `${st.cards.length} images`),
-    );
-    st.root.append(banner);
-    st.overlay.classList.add("peek"); // the countdown screen is hidden while the images go by
-    st.feed.classList.remove("pre");
-    st.feed.classList.add("previewing");
-    const t0 = performance.now();
-    const run = Math.max(500, ms - 300);
-    const step = (now: number) => {
-      if (round !== st || !st.root.isConnected) return;
-      const p = Math.min(1, (now - t0) / run);
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      window.scrollTo(0, max * p);
-      if (p < 1) requestAnimationFrame(step);
-      else finish();
-    };
-    const finish = () => {
-      window.scrollTo(0, 0);
-      banner.remove();
-      st.feed.classList.remove("previewing");
-      st.overlay.classList.remove("peek");
-    };
-    window.setTimeout(() => round === st && st.overlay.classList.contains("peek") && finish(), ms); // backstop
-    requestAnimationFrame(step);
-  }
-
   function onGo(startAt: number, limitMs: number, previewMs: number): void {
     const st = round;
     if (!st) return;
@@ -501,7 +469,17 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     // Round 1: scroll through every image first (category on screen), then the countdown.
     const previewEnd = startAt - 3000;
     const previewed = previewMs > 0 && serverNow() < previewEnd - 500;
-    if (previewed) preview(st, previewEnd - serverNow());
+    if (previewed) {
+      imagePreview({
+        host: st.root,
+        feed: st.feed,
+        overlay: st.overlay,
+        category: themeLabel(gameTheme as ThemeId),
+        count: st.cards.length,
+        ms: previewEnd - serverNow(),
+        alive: () => round === st && st.root.isConnected,
+      });
+    }
     const steps: [number, string][] = [[3, "3"], [2, "2"], [1, "1"], [0, "GO!"]];
     for (const [secsLeft, label] of steps) {
       const wait = startAt - secsLeft * 1000 - serverNow();

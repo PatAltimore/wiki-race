@@ -64,3 +64,57 @@ export function rating(points: number, found: boolean): string {
   if (points >= 400) return "Nice!";
   return "Phew!";
 }
+
+export interface ImagePreview {
+  /** Positioned container for the banner (the round element). */
+  host: HTMLElement;
+  feed: HTMLElement;
+  /** The countdown screen, hidden while the images go past. */
+  overlay: HTMLElement;
+  category: string;
+  count: number;
+  ms: number;
+  /** False once the player has left the screen: stop quietly. */
+  alive: () => boolean;
+  onDone?: () => void;
+}
+
+/** Scroll the whole feed past, fast, with the category on a banner, then return to the top. */
+export function imagePreview(o: ImagePreview): void {
+  const mk = (cls: string, text: string, tag: "span" | "strong" | "small" = "span") => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    e.textContent = text;
+    return e;
+  };
+  const banner = document.createElement("div");
+  banner.className = "preview-banner";
+  banner.append(mk("", "Category"), mk("", o.category, "strong"), mk("", `${o.count} images`, "small"));
+  o.host.append(banner);
+  o.overlay.classList.add("peek");
+  o.feed.classList.remove("pre");
+  o.feed.classList.add("previewing");
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    window.scrollTo(0, 0);
+    banner.remove();
+    o.feed.classList.remove("previewing");
+    o.overlay.classList.remove("peek");
+    o.onDone?.();
+  };
+  const t0 = performance.now();
+  const run = Math.max(500, o.ms - 300);
+  const step = (now: number) => {
+    if (done) return;
+    if (!o.alive()) return void banner.remove();
+    const p = Math.min(1, (now - t0) / run);
+    window.scrollTo(0, (document.documentElement.scrollHeight - window.innerHeight) * p);
+    if (p < 1) requestAnimationFrame(step);
+    else finish();
+  };
+  // Backstop in case animation frames are throttled (a hidden tab).
+  window.setTimeout(() => o.alive() && finish(), o.ms);
+  requestAnimationFrame(step);
+}

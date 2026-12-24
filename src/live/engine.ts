@@ -1,5 +1,6 @@
 import { ROUND_LIMIT_MS, WRONG_PENALTY_MS, scoreForRound } from "../game/scoring";
 import type { Match } from "../game/match";
+import { previewMsFor } from "../game/preview";
 import { isCustomTheme } from "../wiki/custom";
 import { MODE_IDS, getMode } from "../game/levels";
 import {
@@ -16,14 +17,6 @@ import {
 /** Pause after "prepare" so every client can start from the same moment. */
 /** Between "go" being announced and the clock starting: the clients' 3-2-1 countdown. */
 export const GO_DELAY_MS = 3000;
-/**
- * Before the first round everyone gets a quick scroll through all the images, so they can
- * see what's in the feed. About 120 ms per image, within these limits.
- */
-export function previewMsFor(images: number): number {
-  return Math.min(6000, Math.max(2500, images * 120));
-}
-
 /** A lobby player who drops (say, to open a messaging app) keeps their seat this long. */
 export const AWAY_MS = 5 * 60_000;
 /** Start anyway if someone's images are slow to load. */
@@ -502,3 +495,5 @@ export class RoomEngine {
     this.cancelTimers = [];
   }
 }
+
+export { previewMsFor };
