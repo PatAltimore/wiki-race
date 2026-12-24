@@ -57,3 +57,7 @@ Open two browser tabs: each tab is its own player. Create a room in one, join wi
 - The server sends each round's thumbnails and the target's name, but never which image is the target. Taps are sent to the server, which answers right or wrong and measures time on its own clock (wrong taps cost 2 s, as in solo play).
 - Players see each other's progress (wrong-tap counts, who has found it and how fast) but not which cards others tapped.
 - A round ends when everyone has found it or at 30 s. Rooms hold 2 to 6 players and live in memory: if every player disconnects, the room is gone.
+
+## Custom categories
+
+On the theme screen (and in the live race lobby) you can type any Wikipedia category, such as `Castles in Wales`. The game uses its articles that have a freely licensed image, plus a few subcategories if the category is a small parent. It needs enough images to fill the feed (10 on Easy, up to 40 on Master). All custom categories share one XP bar and level, and Lookalikes isn't available for them.

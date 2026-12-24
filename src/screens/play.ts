@@ -1,3 +1,4 @@
+import { escapeHtml, isCustomTheme } from "../wiki/custom";
 import { getClient, themeLabel, type ThemeId } from "../wiki/api";
 import { pickTheme } from "./picker";
 import { getMode, type Mode } from "../game/levels";
@@ -57,11 +58,13 @@ async function startMatch(
   root.innerHTML = `
     <main class="screen center">
       <h1>Building match…</h1>
-      <p class="note">Fetching ${themeLabel(theme)} images from Wikipedia. This takes a few seconds.</p>
+      <p class="note">Fetching ${escapeHtml(themeLabel(theme))} images from Wikipedia. This takes a few seconds.</p>
     </main>
   `;
   try {
-    const pool = await getClient().fetchPool(theme, mode.feedSize + (mode.lookalikes ? 0 : 10), mode.lookalikes);
+    // Custom categories can be small, so they only need to fill the feed.
+    const spare = mode.lookalikes || isCustomTheme(theme) ? 0 : 10;
+    const pool = await getClient().fetchPool(theme, mode.feedSize + spare, mode.lookalikes);
     if (!root.querySelector(".center")) return; // user navigated away
     const match = buildMatch(theme, pool, Math.random, mode.id);
     playRound(root, match, 0, [], onFinish);

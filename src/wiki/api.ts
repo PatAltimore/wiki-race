@@ -3,13 +3,17 @@ import { loadBlocklist } from "./blocklist";
 import { fileKey, parseCredits, type Credit, type CommonsResponse } from "./commons";
 import type { ApiResponse, Candidate } from "./types";
 import themesJson from "./themes.json";
+import { customCategoryTitle, customName, isCustomTheme, type CustomThemeId } from "./custom";
 
-export type ThemeId = keyof typeof themesJson | "chaos";
+export type BuiltInThemeId = keyof typeof themesJson | "chaos";
+export type ThemeId = BuiltInThemeId | CustomThemeId;
 
-export const THEME_IDS: ThemeId[] = [...(Object.keys(themesJson) as ThemeId[]), "chaos"];
+/** The fixed themes. Custom categories are typed in by the player. */
+export const THEME_IDS: BuiltInThemeId[] = [...(Object.keys(themesJson) as BuiltInThemeId[]), "chaos"];
 
 export function themeLabel(id: ThemeId): string {
-  return id === "chaos" ? "Chaos" : themesJson[id].label;
+  if (isCustomTheme(id)) return customName(id);
+  return id === "chaos" ? "Chaos" : themesJson[id as keyof typeof themesJson]?.label ?? String(id);
 }
 
 const ENDPOINT = "https://en.wikipedia.org/w/api.php";
@@ -146,11 +150,48 @@ export class WikiClient {
       }
     };
 
+    if (isCustomTheme(theme)) return this.fetchCustomPool(theme, minSize);
     if (theme === "chaos") {
       // Bounded loop so a bad run cannot hammer the API.
       for (let i = 0; i < 10 && pool.length < minSize; i++) add(await this.fetchRandom(50));
     } else {
-      for (const cat of themesJson[theme].categories) add(await this.fetchCategory(cat));
+      for (const cat of themesJson[theme as keyof typeof themesJson].categories) add(await this.fetchCategory(cat));
+    }
+    return shuffle(pool, this.random);
+  }
+
+  /**
+   * A player-chosen category: its own articles first, then those of a few
+   * subcategories if it is a parent category with too few images itself.
+   */
+  async fetchCustomPool(theme: CustomThemeId, minSize: number): Promise<Candidate[]> {
+    const title = customCategoryTitle(theme);
+    const seen = new Set<number>();
+    const pool: Candidate[] = [];
+    const add = (cs: Candidate[]) => {
+      for (const c of cs) {
+        if (!seen.has(c.pageId)) {
+          seen.add(c.pageId);
+          pool.push(c);
+        }
+      }
+    };
+    add(await this.fetchCategory(title));
+    if (pool.length < minSize) {
+      const subs = await this.request<{ query?: { categorymembers?: { title: string }[] } }>(
+        { list: "categorymembers", cmtitle: title, cmtype: "subcat", cmlimit: "10" },
+        { endpoint: ENDPOINT, base: { action: "query", format: "json", formatversion: "2", origin: "*" } },
+      );
+      for (const s of subs.query?.categorymembers ?? []) {
+        if (pool.length >= minSize * 2) break;
+        add(await this.fetchCategory(s.title));
+      }
+    }
+    if (pool.length < minSize) {
+      throw new Error(
+        `Category "${customName(theme)}" only has ${pool.length} usable images (need ${minSize}). ` +
+          `Check the spelling, or try a bigger category.`,
+      );
     }
     return shuffle(pool, this.random);
   }
@@ -160,8 +201,8 @@ export class WikiClient {
    * (e.g. only castles, or only nebulae). Tries up to 3 families, in random order.
    */
   async fetchLookalikePool(theme: ThemeId, minSize: number): Promise<Candidate[]> {
-    if (theme === "chaos") throw new Error("Lookalikes isn't available for Chaos.");
-    const groups: string[][] = (themesJson[theme] as { lookalikes?: string[][] }).lookalikes ?? [];
+    if (theme === "chaos" || isCustomTheme(theme)) throw new Error("Lookalikes isn't available for this theme.");
+    const groups: string[][] = (themesJson[theme as keyof typeof themesJson] as { lookalikes?: string[][] }).lookalikes ?? [];
     if (!groups.length) throw new Error("This theme has no lookalike groups yet.");
     let best = 0;
     for (const group of shuffle(groups, this.random).slice(0, 3)) {

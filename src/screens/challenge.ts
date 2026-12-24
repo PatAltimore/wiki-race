@@ -13,6 +13,7 @@ import {
   type Challenge,
 } from "../challenges/model";
 import { renderShareButton } from "./share";
+import { escapeHtml } from "../wiki/custom";
 import { xpGainBox } from "./xp";
 import { awardXp, type XpGain } from "../game/progress";
 import { getMode, type Mode } from "../game/levels";
@@ -157,7 +158,7 @@ export async function renderChallengeOpen(root: HTMLElement, rawCode: string): P
     root.innerHTML = `
       <main class="screen center">
         <h1></h1>
-        <p class="note">5 rounds · ${themeLabel(c.theme as ThemeId)} · ${getMode(c.mode).label}</p>
+        <p class="note">5 rounds · ${escapeHtml(themeLabel(c.theme as ThemeId))} · ${getMode(c.mode).label}</p>
         <button class="btn primary" id="go" type="button">Start</button>
         <a class="btn ghost" href="#/">Back</a>
       </main>

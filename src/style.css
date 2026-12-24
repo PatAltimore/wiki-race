@@ -260,3 +260,6 @@ select.input { appearance: auto; }
 .feed.cols-3 { grid-template-columns: repeat(3, 1fr); max-width: 38rem; }
 .cols-3 .card { padding: 2px; }
 .cols-2 .card.used::after, .cols-3 .card.used::after { content: "✓"; padding: 0 0.3rem; }
+
+.custom-cat { margin-top: 1.2rem; display: grid; gap: .5rem; }
+.custom-cat label { font-family: Georgia, "Linux Libertine", serif; font-size: 1.1rem; }

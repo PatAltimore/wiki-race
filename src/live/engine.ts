@@ -1,5 +1,6 @@
 import { ROUND_LIMIT_MS, WRONG_PENALTY_MS, scoreForTime } from "../game/scoring";
 import type { Match } from "../game/match";
+import { isCustomTheme } from "../wiki/custom";
 import { MODE_IDS, getMode } from "../game/levels";
 import {
   MAX_PLAYERS,
@@ -149,10 +150,10 @@ export class RoomEngine {
   private onStart(id: string, theme: string, mode: string): void {
     if (id !== this.hostId) return this.fail(id, "not_host", "Only the host can start.");
     if (this.phase !== "lobby") return;
-    if (!this.deps.themes.includes(theme)) return this.fail(id, "bad_theme", "Unknown theme.");
+    if (!this.deps.themes.includes(theme) && !isCustomTheme(theme)) return this.fail(id, "bad_theme", "Unknown theme.");
     if (!MODE_IDS.includes(mode)) return this.fail(id, "bad_mode", "Unknown difficulty.");
-    if (getMode(mode).lookalikes && theme === "chaos") {
-      return this.fail(id, "bad_mode", "Lookalikes isn't available for Chaos.");
+    if (getMode(mode).lookalikes && (theme === "chaos" || isCustomTheme(theme))) {
+      return this.fail(id, "bad_mode", "Lookalikes isn't available for this theme.");
     }
     if (this.connectedIds().length < MIN_PLAYERS) {
       return this.fail(id, "too_few", `Need at least ${MIN_PLAYERS} players.`);

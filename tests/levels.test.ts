@@ -144,6 +144,6 @@ describe("lookalike pools", () => {
 
   it("is not available for chaos", async () => {
     const client = new WikiClient({ sleep: async () => {}, fetchFn: (async () => respond(1, 1)) as unknown as typeof fetch });
-    await expect(client.fetchPool("chaos", 30, true)).rejects.toThrow(/Chaos/);
+    await expect(client.fetchPool("chaos", 30, true)).rejects.toThrow(/Lookalikes isn.t available/);
   });
 });

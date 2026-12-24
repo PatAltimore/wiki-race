@@ -1,3 +1,4 @@
+import { xpKey } from "../wiki/custom";
 import { getMode, levelFor, xpForMatch, type Mode, type ModeId } from "./levels";
 
 const KEY = "wikirace.xp";
@@ -19,7 +20,7 @@ export function loadXp(): Record<string, number> {
 }
 
 export function xpFor(theme: string): number {
-  return loadXp()[theme] ?? 0;
+  return loadXp()[xpKey(theme)] ?? 0;
 }
 
 export function levelOf(theme: string): number {
@@ -41,11 +42,12 @@ export interface XpGain {
 export function awardXp(theme: string, modeId: ModeId | string | undefined, points: number): XpGain {
   const mode = getMode(modeId);
   const all = loadXp();
-  const before = all[theme] ?? 0;
+  const key = xpKey(theme);
+  const before = all[key] ?? 0;
   const gained = xpForMatch(points, mode);
   const after = before + gained;
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...all, [theme]: after }));
+    localStorage.setItem(KEY, JSON.stringify({ ...all, [key]: after }));
   } catch {
     /* session only */
   }

@@ -10,6 +10,7 @@ import {
   type Wire,
 } from "../live/protocol";
 import { THEME_IDS, themeLabel, type ThemeId } from "../wiki/api";
+import { customId } from "../wiki/custom";
 import { MODES, isUnlocked } from "../game/levels";
 import { awardXp, levelOf, type XpGain } from "../game/progress";
 import { xpGainBox } from "./xp";
@@ -227,6 +228,12 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     if (host) {
       const sel = el("select", "input");
       for (const id of THEME_IDS) sel.append(new Option(themeLabel(id) + (id === "chaos" ? " (unfiltered)" : ""), id));
+      sel.append(new Option("Custom category…", "custom"));
+      const catIn = el("input", "input");
+      catIn.placeholder = "Wikipedia category, e.g. Castles in Wales";
+      catIn.maxLength = 100;
+      catIn.hidden = true;
+      const themeValue = () => (sel.value === "custom" ? (customId(catIn.value) ?? "") : sel.value);
       const modeSel = el("select", "input");
       // Only difficulties your own level for the chosen theme has unlocked can be picked.
       const fillModes = () => {
@@ -234,24 +241,40 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         const prev = modeSel.value;
         modeSel.replaceChildren();
         for (const m of MODES) {
-          const open = isUnlocked(m, level, sel.value);
+          const open = isUnlocked(m, level, sel.value === "custom" ? "cat:x" : sel.value);
           const o = new Option(open ? `${m.label} · ${m.blurb}` : `${m.label} (locked)`, m.id);
           o.disabled = !open;
           modeSel.append(o);
         }
         modeSel.value = [...modeSel.options].some((o) => o.value === prev && !o.disabled) ? prev : "normal";
       };
-      sel.addEventListener("change", fillModes);
+      sel.addEventListener("change", () => {
+        catIn.hidden = sel.value !== "custom";
+        fillModes();
+      });
+      catIn.addEventListener("input", fillModes);
       fillModes();
       const lv = el("p", "note");
-      const showLv = () => (lv.textContent = `Your ${themeLabel(sel.value as ThemeId)} level: ${levelOf(sel.value)}`);
+      const showLv = () =>
+        (lv.textContent =
+          sel.value === "custom"
+            ? `Your custom category level: ${levelOf("custom")}`
+            : `Your ${themeLabel(sel.value as ThemeId)} level: ${levelOf(sel.value)}`);
       sel.addEventListener("change", showLv);
       showLv();
       const go = el("button", "btn primary", "Start race");
       go.type = "button";
       go.disabled = players.length < MIN_PLAYERS;
-      go.addEventListener("click", () => client.send({ t: "start", theme: sel.value, mode: modeSel.value }));
-      hc.append(sel, modeSel, lv, go);
+      go.addEventListener("click", () => {
+        const theme = themeValue();
+        if (!theme) {
+          catIn.focus();
+          lv.textContent = "Type a Wikipedia category name first.";
+          return;
+        }
+        client.send({ t: "start", theme, mode: modeSel.value });
+      });
+      hc.append(sel, catIn, modeSel, lv, go);
       if (players.length < MIN_PLAYERS) hc.append(el("p", "note", `Waiting for at least ${MIN_PLAYERS} players…`));
     } else {
       hc.append(el("p", "note", "Waiting for the host to start…"));

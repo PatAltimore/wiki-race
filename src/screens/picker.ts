@@ -1,3 +1,4 @@
+import { customId, customName, isCustomTheme } from "../wiki/custom";
 import { THEME_IDS, themeLabel, type ThemeId } from "../wiki/api";
 import { MODES, isUnlocked, levelFor, type Mode } from "../game/levels";
 import { xpFor } from "../game/progress";
@@ -15,6 +16,12 @@ export function pickTheme(
       <main class="screen">
         <h1></h1>
         <div class="menu themes"></div>
+        <form class="custom-cat" autocomplete="off">
+          <label for="cat">Or play any Wikipedia category</label>
+          <input class="input" id="cat" maxlength="100" placeholder="e.g. Castles in Wales" />
+          <button class="btn" type="submit">Use this category</button>
+          <p class="note" id="cat-msg" role="alert"></p>
+        </form>
         <a class="btn ghost" href="${backHref}">Back</a>
       </main>`;
     root.querySelector("h1")!.textContent = heading;
@@ -29,6 +36,15 @@ export function pickTheme(
       b.addEventListener("click", () => modes(id));
       list.append(b);
     }
+    root.querySelector<HTMLFormElement>(".custom-cat")!.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const id = customId(root.querySelector<HTMLInputElement>("#cat")!.value);
+      if (!id) {
+        root.querySelector("#cat-msg")!.textContent = "Type a Wikipedia category name, like Castles in Wales.";
+        return;
+      }
+      modes(id);
+    });
   };
 
   const modes = (theme: ThemeId) => {
@@ -43,6 +59,12 @@ export function pickTheme(
       </main>`;
     root.querySelector("h1")!.textContent = themeLabel(theme);
     root.querySelector("#lv")!.append(levelBar(theme));
+    if (isCustomTheme(theme)) {
+      const n = document.createElement("p");
+      n.className = "note";
+      n.textContent = `Category: ${customName(theme)}. Custom categories share one level.`;
+      root.querySelector("#lv")!.after(n);
+    }
     const list = root.querySelector(".modes")!;
     for (const m of MODES) {
       const open = isUnlocked(m, level, theme);
