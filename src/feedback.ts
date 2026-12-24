@@ -74,3 +74,31 @@ export function goFeedback(): void {
 export function winFeedback(): void {
   beep([523, 659, 784, 1047], 90, "triangle", 0.1);
 }
+
+/** Someone joined the room. */
+export function joinFeedback(): void {
+  beep([440, 660], 80, "sine", 0.09);
+}
+
+/** A rival found the answer: a quiet ping, so it adds pressure without drowning out play. */
+export function rivalFeedback(): void {
+  beep([988], 130, "sine", 0.07);
+  vibrate(15);
+}
+
+/** One tick per second in the last seconds of a round. */
+export function lowTimeFeedback(): void {
+  beep([880], 60, "square", 0.05);
+}
+
+/** The round ended and you didn't find it. */
+export function missFeedback(): void {
+  beep([392, 330, 262], 130, "triangle", 0.09);
+}
+
+/** End of a race: a fanfare for the winner, a softer chime for everyone else. */
+export function fanfareFeedback(won: boolean): void {
+  if (won) beep([523, 659, 784, 659, 784, 1047], 120, "triangle", 0.11);
+  else beep([523, 659, 784], 140, "sine", 0.09);
+  vibrate(won ? [40, 40, 80] : 30);
+}

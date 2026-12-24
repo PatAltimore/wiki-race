@@ -14,7 +14,18 @@ import { customId } from "../wiki/custom";
 import { MODES, isUnlocked } from "../game/levels";
 import { awardXp, levelOf, type XpGain } from "../game/progress";
 import { xpGainBox } from "./xp";
-import { correctFeedback, wrongFeedback } from "../feedback";
+import {
+  correctFeedback,
+  fanfareFeedback,
+  goFeedback,
+  joinFeedback,
+  lowTimeFeedback,
+  missFeedback,
+  rivalFeedback,
+  tickFeedback,
+  winFeedback,
+  wrongFeedback,
+} from "../feedback";
 
 const PRELOAD_COUNT = 8;
 let current: LiveClient | null = null;
@@ -101,6 +112,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
   const me = playerId();
   let offset = 0; // server clock minus local clock
   let players: PlayerInfo[] = [];
+  let lobbySeen = false; // so the first lobby message (you arriving) is silent
   let round: RoundState | null = null;
   let progress: ProgressEntry[] = [];
   let ticker = 0;
@@ -152,6 +164,8 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       case "welcome":
         return;
       case "lobby":
+        if (lobbySeen && m.players.length > players.length) joinFeedback();
+        lobbySeen = true;
         players = m.players;
         return showLobby();
       case "building":
@@ -164,6 +178,10 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       case "go":
         return onGo(m.startAt, m.limitMs);
       case "progress":
+        for (const p of m.players) {
+          const was = progress.find((x) => x.id === p.id);
+          if (p.id !== me && p.foundMs != null && was?.foundMs == null && round?.foundMs == null) rivalFeedback();
+        }
         progress = m.players;
         return updateChips();
       case "tapped":
@@ -377,12 +395,23 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     st.startAt = startAt;
     st.limitMs = limitMs;
     st.overlay.firstElementChild!.textContent = "Get ready…";
-    window.setTimeout(() => st.overlay.remove(), Math.max(0, startAt - serverNow()));
+    const untilGo = Math.max(0, startAt - serverNow());
+    tickFeedback();
+    window.setTimeout(() => {
+      st.overlay.remove();
+      if (round === st) goFeedback();
+    }, untilGo);
     stopTicker();
+    let lastLow = -1;
     const tick = () => {
       if (round !== st || !st.root.isConnected) return;
       const run = Math.max(0, serverNow() - startAt);
       const shown = st.foundMs ?? Math.min(run + st.penaltyMs, st.limitMs);
+      const left = Math.ceil((st.limitMs - shown) / 1000);
+      if (st.foundMs == null && run > 0 && left <= 5 && left > 0 && left !== lastLow) {
+        lastLow = left;
+        lowTimeFeedback();
+      }
       st.timer.textContent = secs(shown);
       ticker = requestAnimationFrame(tick);
     };
@@ -439,6 +468,9 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       st.root.querySelector(".waiting")?.remove();
       st.cards[m.targetIndex]?.scrollIntoView({ block: "center" });
     }
+    const mine = m.results.find((r) => r.id === me);
+    if (mine?.found) winFeedback();
+    else if (mine) missFeedback();
     const sheet = el("div", "sheet");
     sheet.append(el("h2", "", `Round ${m.index + 1}/${m.total}`));
     const t = el("p", "note");
@@ -496,6 +528,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       ol.append(li);
     });
     const me_ = players.find((p) => p.id === me);
+    fanfareFeedback(!!me_ && sorted[0]?.id === me_.id);
     if (me_ && gameTheme && !gain) gain = awardXp(gameTheme, gameMode, me_.total); // once per race
     if (gain) root.querySelector("h1")!.after(xpGainBox(gain));
     const cred = el("details");
