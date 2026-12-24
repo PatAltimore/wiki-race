@@ -572,6 +572,19 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     a.rel = "noopener";
     t.append(a);
     sheet.append(t);
+    // The round's answer: its picture (already loaded in the feed) and description.
+    const src = st?.cards[m.targetIndex]?.querySelector("img")?.src;
+    if (src || m.target.description) {
+      const fig = el("figure", "answer-card");
+      if (src) {
+        const img = el("img");
+        img.src = src;
+        img.alt = m.target.title;
+        fig.append(img);
+      }
+      if (m.target.description) fig.append(el("figcaption", "", m.target.description));
+      sheet.append(fig);
+    }
 
     const rows = m.players.map((p) => {
       const r = m.results.find((x) => x.id === p.id);

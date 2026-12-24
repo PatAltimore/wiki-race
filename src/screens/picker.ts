@@ -16,7 +16,10 @@ export function pickTheme(
   heading: string,
   backHref: string,
   onPick: (theme: ThemeId, mode: Mode) => void,
+  style: "scroll" | "grid" = "scroll",
 ): void {
+  const blurb = (m: Mode) =>
+    style === "grid" ? `${m.gridSize} photos${m.lookalikes ? " from closely related articles" : ""}` : m.blurb;
   const themes = () => {
     root.innerHTML = `
       <main class="screen">
@@ -69,10 +72,10 @@ export function pickTheme(
       const sub = document.createElement("span");
       sub.className = "mode-sub";
       sub.textContent = open
-        ? `${m.blurb} · ×${m.xpMultiplier} XP`
+        ? `${blurb(m)} · ×${m.xpMultiplier} XP`
         : m.lookalikes && theme === "chaos"
           ? "Not available for Chaos"
-          : `🔒 Reach level ${m.minLevel} · ${m.blurb}`;
+          : `🔒 Reach level ${m.minLevel} · ${blurb(m)}`;
       b.append(top, sub);
       if (open) b.addEventListener("click", () => onPick(theme, m));
       list.append(b);

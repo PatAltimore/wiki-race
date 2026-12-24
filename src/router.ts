@@ -6,6 +6,7 @@ import { renderInbox } from "./screens/inbox";
 import { renderFriends } from "./screens/friends";
 import { renderStats } from "./screens/stats";
 import { renderPlay } from "./screens/play";
+import { renderPlayGrid } from "./screens/grid";
 import { renderPlaceholder } from "./screens/placeholder";
 
 // Hash routes: #/ , #/play , #/about , #/c/CODE
@@ -17,6 +18,7 @@ export function startRouter(root: HTMLElement): void {
     if (path === "/") return renderHome(root);
     if (path === "/about") return renderAbout(root);
     if (path === "/play") return renderPlay(root);
+    if (path === "/play-grid") return renderPlayGrid(root);
     if (path === "/live") return renderLiveHome(root);
     const live = path.match(/^\/live\/([A-Za-z0-9]+)(\?create=1)?$/);
     if (live) return renderLiveRoom(root, live[1], !!live[2]);

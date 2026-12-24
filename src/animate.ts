@@ -37,7 +37,7 @@ export function confetti(host: HTMLElement, count = 36): void {
   setTimeout(() => box.remove(), 2800);
 }
 
-/** Text that floats up from a point and fades, e.g. "+2s" after a wrong tap. */
+/** Text that floats up from a point and fades, e.g. "+5s" after a wrong tap. */
 export function floatText(host: HTMLElement, text: string, clientX: number, clientY: number, cls = ""): void {
   const r = host.getBoundingClientRect();
   const t = document.createElement("span");

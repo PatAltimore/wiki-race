@@ -54,6 +54,6 @@ Open two browser tabs: each tab is its own player. Create a room in one, join wi
 **How it works**
 
 - The host picks a theme; the server fetches the images from Wikipedia (with a proper User-Agent) and builds the match.
-- The server sends each round's thumbnails and the target's name, but never which image is the target. Taps are sent to the server, which answers right or wrong and measures time on its own clock (wrong taps cost 2 s, as in solo play).
+- The server sends each round's thumbnails and the target's name, but never which image is the target. Taps are sent to the server, which answers right or wrong and measures time on its own clock (wrong taps cost 5 s, as in solo play).
 - Players see each other's progress (wrong-tap counts, who has found it and how fast) but not which cards others tapped.
 - A round ends when everyone has found it or at 30 s. Rooms hold 2 to 6 players and live in memory: if every player disconnects, the room is gone.

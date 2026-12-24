@@ -264,7 +264,7 @@ describe("a round", () => {
     expect(s.msgs("a", "hint")).toHaveLength(0);
   });
 
-  it("charges 2 s per wrong tap and ignores repeats of the same card", async () => {
+  it("charges 5 s per wrong tap and ignores repeats of the same card", async () => {
     const s = lobby3();
     await startGame(s);
     s.advance(FIRST + 1000);
@@ -272,10 +272,10 @@ describe("a round", () => {
     s.send("a", { t: "tap", index: 0 }); // repeat ignored
     s.send("a", { t: "tap", index: 1 });
     expect(s.msgs("a", "tapped")).toHaveLength(2);
-    expect(s.last("a", "tapped")).toMatchObject({ correct: false, penaltyMs: 4000 });
+    expect(s.last("a", "tapped")).toMatchObject({ correct: false, penaltyMs: 10_000 });
     s.advance(1000);
     s.send("a", { t: "tap", index: TARGET(0) });
-    expect(s.last("a", "tapped").foundMs).toBe(2000 + 4000);
+    expect(s.last("a", "tapped").foundMs).toBe(2000 + 10_000);
   });
 
   it("does not let progress messages leak which card others tapped", async () => {
@@ -331,9 +331,9 @@ describe("a round", () => {
     const s = lobby3();
     await startGame(s);
     s.advance(FIRST + 100);
-    s.send("a", { t: "tap", index: 0 }); // +2 s
+    s.send("a", { t: "tap", index: 0 }); // +5 s
     s.advance(28_000);
-    s.send("a", { t: "tap", index: TARGET(0) }); // 28.0 + 2.0 = 30 s -> out
+    s.send("a", { t: "tap", index: TARGET(0) }); // 28.0 + 5.0 = 33 s -> out
     expect(s.last("a", "progress").players.find((p: any) => p.id === "a").out).toBe(true);
   });
 

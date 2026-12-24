@@ -147,3 +147,49 @@ describe("lookalike pools", () => {
     await expect(client.fetchPool("chaos", 30, true)).rejects.toThrow(/Lookalikes isn.t available/);
   });
 });
+
+import { gridLayout } from "../src/game/levels";
+import { GRID_MAX_MISSES, scoreForGrid } from "../src/game/scoring";
+import { buildGridMatch, gridPoolNeeded } from "../src/game/grid";
+import { ROUNDS } from "../src/game/match";
+
+describe("grid style", () => {
+  const cand = (i: number) => ({ pageId: i, title: `T${i}`, description: "", thumbUrl: `u${i}`, width: 1, height: 1, fileName: `f${i}.jpg` });
+  const pool = Array.from({ length: 60 }, (_, i) => cand(i));
+
+  it("scores 1000 first try, minus 25% per miss, 0 when out", () => {
+    expect([0, 1, 2, 3, 4].map((m) => scoreForGrid(m, false))).toEqual([1000, 750, 500, 250, 0]);
+    expect(GRID_MAX_MISSES).toBe(4);
+    expect(scoreForGrid(1, true)).toBe(563); // 750 x 0.75
+    expect(scoreForGrid(4, true)).toBe(0);
+  });
+
+  it("sizes boards per mode and fits them to rows and columns", () => {
+    expect(MODES.map((m) => m.gridSize)).toEqual([4, 6, 9, 12, 16, 12]);
+    for (const m of MODES) {
+      const { cols, rows } = gridLayout(m.gridSize);
+      expect(cols * rows).toBeGreaterThanOrEqual(m.gridSize);
+      expect(cols * rows - m.gridSize).toBeLessThan(cols); // no empty row
+    }
+  });
+
+  it("builds five boards with distinct targets, each on its own board once", () => {
+    for (const m of MODES) {
+      const g = buildGridMatch("animals", pool, Math.random, m.id);
+      expect(g.rounds).toHaveLength(ROUNDS);
+      expect(new Set(g.rounds.map((r) => r.target.pageId)).size).toBe(ROUNDS);
+      const targets = new Set(g.rounds.map((r) => r.target.pageId));
+      for (const r of g.rounds) {
+        expect(r.options).toHaveLength(m.gridSize);
+        expect(new Set(r.options.map((c) => c.pageId)).size).toBe(m.gridSize);
+        expect(r.options[r.targetIndex]).toBe(r.target);
+        // no other round's answer appears as a decoy
+        expect(r.options.filter((c) => targets.has(c.pageId) && c !== r.target)).toEqual([]);
+      }
+    }
+  });
+
+  it("refuses a pool that is too small", () => {
+    expect(() => buildGridMatch("animals", pool.slice(0, gridPoolNeeded("master") - 1), Math.random, "master")).toThrow();
+  });
+});

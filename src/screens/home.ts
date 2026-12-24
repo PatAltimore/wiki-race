@@ -11,7 +11,8 @@ export function renderHome(root: HTMLElement): void {
       <section class="mp-box">
         <h2>Play</h2>
         <div class="mp-body">
-          <a class="btn primary" href="#/play">Play</a>
+          <a class="btn primary" href="#/play">Scroll style<small>Scroll the feed and find the picture. Fastest wins.</small></a>
+          <a class="btn primary" href="#/play-grid">Grid style<small>One screen of photos. Each miss costs 25%.</small></a>
           <a class="btn" href="#/live">Live race</a>
         </div>
       </section>

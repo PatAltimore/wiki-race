@@ -11,6 +11,8 @@ export interface Mode {
   minLevel: number;
   /** Images in the shared feed. */
   feedSize: number;
+  /** Photos on screen at once in Grid style. */
+  gridSize: number;
   /** Thumbnails per row: more columns means smaller pictures. */
   columns: 1 | 2 | 3;
   /** Decoys come from closely related articles (one family of categories). Not for Chaos. */
@@ -20,12 +22,12 @@ export interface Mode {
 }
 
 export const MODES: readonly Mode[] = [
-  { id: "easy", label: "Easy", blurb: "10 images", minLevel: 1, feedSize: 10, columns: 1, lookalikes: false, xpMultiplier: 0.75 },
-  { id: "normal", label: "Normal", blurb: "20 images", minLevel: 1, feedSize: 20, columns: 1, lookalikes: false, xpMultiplier: 1 },
-  { id: "hard", label: "Hard", blurb: "30 images", minLevel: 2, feedSize: 30, columns: 1, lookalikes: false, xpMultiplier: 1.25 },
-  { id: "expert", label: "Expert", blurb: "30 smaller images", minLevel: 3, feedSize: 30, columns: 2, lookalikes: false, xpMultiplier: 1.5 },
-  { id: "master", label: "Master", blurb: "40 tiny images", minLevel: 4, feedSize: 40, columns: 3, lookalikes: false, xpMultiplier: 1.75 },
-  { id: "lookalikes", label: "Lookalikes", blurb: "20 images from closely related articles", minLevel: 5, feedSize: 20, columns: 2, lookalikes: true, xpMultiplier: 2 },
+  { id: "easy", label: "Easy", blurb: "10 images", minLevel: 1, feedSize: 10, gridSize: 4, columns: 1, lookalikes: false, xpMultiplier: 0.75 },
+  { id: "normal", label: "Normal", blurb: "20 images", minLevel: 1, feedSize: 20, gridSize: 6, columns: 1, lookalikes: false, xpMultiplier: 1 },
+  { id: "hard", label: "Hard", blurb: "30 images", minLevel: 2, feedSize: 30, gridSize: 9, columns: 1, lookalikes: false, xpMultiplier: 1.25 },
+  { id: "expert", label: "Expert", blurb: "30 smaller images", minLevel: 3, feedSize: 30, gridSize: 12, columns: 2, lookalikes: false, xpMultiplier: 1.5 },
+  { id: "master", label: "Master", blurb: "40 tiny images", minLevel: 4, feedSize: 40, gridSize: 16, columns: 3, lookalikes: false, xpMultiplier: 1.75 },
+  { id: "lookalikes", label: "Lookalikes", blurb: "20 images from closely related articles", minLevel: 5, feedSize: 20, gridSize: 12, columns: 2, lookalikes: true, xpMultiplier: 2 },
 ];
 
 export const DEFAULT_MODE: ModeId = "normal";
@@ -68,4 +70,10 @@ export function xpForMatch(totalPoints: number, mode: Mode): number {
 export function isUnlocked(mode: Mode, level: number, theme: string): boolean {
   if (mode.lookalikes && theme === "chaos") return false;
   return level >= mode.minLevel;
+}
+
+/** Columns and rows for a Grid-style board: it must fit one screen without scrolling. */
+export function gridLayout(n: number): { cols: number; rows: number } {
+  const cols = n <= 6 ? 2 : n <= 12 ? 3 : 4;
+  return { cols, rows: Math.ceil(n / cols) };
 }

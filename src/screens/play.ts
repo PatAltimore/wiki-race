@@ -394,12 +394,23 @@ function showRoundEnd(
   );
 }
 
-function showSummary(
+export type SummaryMatch = Pick<Match, "theme" | "mode" | "feed">;
+export interface SummaryOptions {
+  /** Where "Change theme" goes (default: the Scroll style picker). */
+  change?: () => void;
+  /** Text of each round's line (default: time or "missed"). */
+  line?: (r: RoundResult) => string;
+  /** Added to the share subtitle, e.g. "Grid style". */
+  styleLabel?: string;
+}
+
+export function showSummary(
   root: HTMLElement,
-  match: Match,
+  match: SummaryMatch,
   results: RoundResult[],
   gain: XpGain | undefined,
   playAgain: () => void,
+  opts: SummaryOptions = {},
 ): void {
   const total = results.reduce((s, r) => s + r.points, 0);
   playMusic("final", 400);
@@ -415,12 +426,12 @@ function showSummary(
     </main>
   `;
   root.querySelector("#again")!.addEventListener("click", playAgain);
-  root.querySelector("#change")!.addEventListener("click", () => renderPlay(root)); // same route, so a link would do nothing
+  root.querySelector("#change")!.addEventListener("click", () => (opts.change ?? (() => renderPlay(root)))()); // same route, so a link would do nothing
   const totalEl = root.querySelector<HTMLElement>(".points")!;
   countUp((n) => (totalEl.textContent = `${n} points · ${themeLabel(match.theme)}`), total, 1200);
   renderShareButton(root.querySelector("#share-slot")!, {
     heading: "Wiki Race",
-    subtitle: `${themeLabel(match.theme)} · ${getMode(match.mode).label}`,
+    subtitle: `${themeLabel(match.theme)} · ${getMode(match.mode).label}${opts.styleLabel ? ` · ${opts.styleLabel}` : ""}`,
     lines: [{ name: "You", total, results }],
   });
   root.querySelector("#share-slot")!.after(creditsList(match));
@@ -429,7 +440,9 @@ function showSummary(
   results.forEach((r, i) => {
     const li = document.createElement("li");
     li.style.setProperty("--i", String(i));
-    li.textContent = `${r.title}: ${r.found ? `${(r.timeMs / 1000).toFixed(1)}s` : "missed"} — ${r.points}`;
+    li.textContent = opts.line
+      ? opts.line(r)
+      : `${r.title}: ${r.found ? `${(r.timeMs / 1000).toFixed(1)}s` : "missed"} — ${r.points}`;
     ol.append(li);
   });
   if (total >= 2000) {
@@ -439,7 +452,7 @@ function showSummary(
 }
 
 /** Every image in the match with links to its article and Commons file page. */
-function creditsList(match: Match): HTMLElement {
+function creditsList(match: SummaryMatch): HTMLElement {
   const det = document.createElement("details");
   const sum = document.createElement("summary");
   sum.textContent = "All images in this match";
