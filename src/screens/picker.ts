@@ -5,7 +5,7 @@ import { levelBar } from "./xp";
 
 /** Step 1: choose a theme (with your level). Step 2: choose a difficulty you've unlocked. */
 const THEME_ICON: Record<string, string> = {
-  animals: "🐾", landmarks: "🏛️", food: "🍕", space: "🚀", art: "🎨", gaming: "🎮", chaos: "🎲",
+  animals: "🐾", landmarks: "🏛️", food: "🍕", space: "🚀", art: "🎨", gaming: "🎮", dogs: "🐶", cats: "🐱", chaos: "🎲",
 };
 const MODE_ICON: Record<string, string> = {
   easy: "🌱", normal: "🙂", hard: "🔥", expert: "⚡", master: "👑", lookalikes: "🎭",

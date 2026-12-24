@@ -353,6 +353,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     r.querySelector(".round-no")!.textContent = `Round ${m.index + 1}/${m.total} · Find:`;
     r.querySelector(".cd-round")!.textContent = `Round ${m.index + 1} of ${m.total}`;
     r.querySelector(".cd-title")!.textContent = m.target.title;
+    if (m.index === 0) r.querySelector(".countdown")!.classList.add("first"); // title waits for the preview to finish
     r.querySelector(".target-title")!.textContent = m.target.title;
     const hintBtn = r.querySelector<HTMLButtonElement>(".hint-btn")!;
     const hintEl = r.querySelector<HTMLElement>(".hint")!;
@@ -434,6 +435,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     st.limitMs = limitMs;
     // 3, 2, 1, GO! timed against the server's start time, so everyone sees GO together.
     st.overlay.querySelector(".cd-note")?.remove();
+    st.overlay.classList.add("started"); // round 1: the title may show now
     const num = st.overlay.querySelector<HTMLElement>(".cd-num")!;
     num.hidden = false;
     // Round 1: scroll through every image first (category on screen), then the countdown.

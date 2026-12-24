@@ -503,3 +503,6 @@ body::after { width: 26rem; height: 26rem; right: -10rem; bottom: 4vh; backgroun
 @keyframes wiggle { 0%, 100% { transform: rotate(0) scale(1); } 15% { transform: rotate(-12deg) scale(1.2); } 35% { transform: rotate(10deg) scale(1.2); } 55% { transform: rotate(-7deg) scale(1.1); } 75% { transform: rotate(4deg); } }
 @keyframes hintGlow { 50% { box-shadow: 0 0 0 7px rgba(245, 179, 1, 0); transform: scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .timer.warn, .timer.low, .timer.crit, .hint-btn.attn, .hint-btn.attn.wiggle { animation: none !important; } .timebar-top div { transition: none; } }
+
+/* Round 1: the target title is not shown while images load or during the preview scroll; only afterwards */
+.countdown.first:has(.cd-num.loading) :is(.cd-title, .cd-round), .countdown.first.loading:not(.started) :is(.cd-title, .cd-round) { visibility: hidden; }

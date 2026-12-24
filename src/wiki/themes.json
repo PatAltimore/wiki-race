@@ -116,5 +116,50 @@
         "Category:Video game developers"
       ]
     ]
+  },
+  "dogs": {
+    "label": "Dog breeds",
+    "categories": [
+      "Category:Dog breeds originating in Germany",
+      "Category:Dog breeds originating in France",
+      "Category:Dog breeds originating in the United Kingdom",
+      "Category:Dog breeds originating in Japan",
+      "Category:Toy dogs",
+      "Category:Sled dogs",
+      "Category:Rare dog breeds",
+      "Category:Bichon"
+    ],
+    "lookalikes": [
+      [
+        "Category:Dog breeds originating in Germany",
+        "Category:Dog breeds originating in France"
+      ],
+      [
+        "Category:Toy dogs",
+        "Category:Bichon",
+        "Category:Rare dog breeds"
+      ]
+    ]
+  },
+  "cats": {
+    "label": "Cat breeds",
+    "categories": [
+      "Category:Cat breeds originating in the United States",
+      "Category:Natural cat breeds",
+      "Category:Cat breeds originating in Russia",
+      "Category:Cat breeds originating in Thailand",
+      "Category:Cat breeds originating in the United Kingdom",
+      "Category:Rare cat breeds",
+      "Category:Experimental cat breeds",
+      "Category:Cat breeds originating in Japan"
+    ],
+    "lookalikes": [
+      [
+        "Category:Cat breeds originating in the United States",
+        "Category:Natural cat breeds",
+        "Category:Rare cat breeds",
+        "Category:Experimental cat breeds"
+      ]
+    ]
   }
 }
