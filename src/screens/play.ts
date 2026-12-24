@@ -61,6 +61,7 @@ async function startMatch(
   backHref: string,
   onFinish: FinishFn,
 ): Promise<void> {
+  playMusic("scroll"); // the scroll music starts while the match is being built
   root.innerHTML = `
     <main class="screen center">
       <h1>Building match…</h1>
@@ -75,6 +76,7 @@ async function startMatch(
     playRound(root, match, 0, [], onFinish);
   } catch (err) {
     if (!root.querySelector(".center")) return;
+    stopMusic();
     root.innerHTML = `
       <main class="screen center">
         <h1>Couldn't build a match</h1>
