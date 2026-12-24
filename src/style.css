@@ -551,3 +551,7 @@ body::after { width: 26rem; height: 26rem; right: -10rem; bottom: 4vh; backgroun
 /* Live grid board: the bottom banner sits under the grid instead of covering its last row */
 .grid-round .waiting { position: static; flex: none; }
 .feed.grid .card.tile { aspect-ratio: auto; width: auto; }
+
+/* Difficulty buttons: title on one line, the small text under it (a later .btn rule had made them inline) */
+.btn.mode-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; text-align: left; }
+.btn.mode-btn .mode-top { display: flex; align-items: center; }

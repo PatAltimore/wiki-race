@@ -75,7 +75,7 @@ export function pickTheme(
         ? `${blurb(m)} · ×${m.xpMultiplier} XP`
         : m.lookalikes && theme === "chaos"
           ? "Not available for Chaos"
-          : `🔒 Reach level ${m.minLevel} · ${blurb(m)}`;
+          : `Reach level ${m.minLevel} · ${blurb(m)}`;
       b.append(top, sub);
       if (open) b.addEventListener("click", () => onPick(theme, m));
       list.append(b);
