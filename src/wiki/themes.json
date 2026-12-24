@@ -161,5 +161,102 @@
         "Category:Experimental cat breeds"
       ]
     ]
+  },
+  "cars": {
+    "label": "Sports cars",
+    "categories": [
+      "Category:Sports cars",
+      "Category:Grand tourers",
+      "Category:Muscle cars",
+      "Category:Roadsters",
+      "Category:Sports sedans",
+      "Category:Sport compact cars",
+      "Category:Electric sports cars",
+      "Category:Front-wheel-drive sports cars",
+      "Category:Sports racing cars"
+    ],
+    "lookalikes": [
+      [
+        "Category:Sports cars",
+        "Category:Grand tourers",
+        "Category:Roadsters",
+        "Category:Electric sports cars"
+      ],
+      [
+        "Category:Muscle cars",
+        "Category:Sport compact cars",
+        "Category:Sports sedans",
+        "Category:Front-wheel-drive sports cars"
+      ]
+    ]
+  },
+  "instruments": {
+    "label": "Musical instruments",
+    "categories": [
+      "Category:Musical instruments",
+      "Category:Aerophones",
+      "Category:Chordophones",
+      "Category:Idiophones",
+      "Category:Membranophones",
+      "Category:Keyboard instruments",
+      "Category:String instruments",
+      "Category:Electronic musical instruments",
+      "Category:Woodwind instruments",
+      "Category:Percussion instruments",
+      "Category:Medieval musical instruments",
+      "Category:Mechanical musical instruments"
+    ],
+    "lookalikes": [
+      [
+        "Category:Chordophones",
+        "Category:String instruments"
+      ],
+      [
+        "Category:Aerophones",
+        "Category:Woodwind instruments"
+      ],
+      [
+        "Category:Idiophones",
+        "Category:Membranophones",
+        "Category:Percussion instruments"
+      ],
+      [
+        "Category:Keyboard instruments",
+        "Category:Electronic musical instruments"
+      ]
+    ]
+  },
+  "mountains": {
+    "label": "Mountains",
+    "categories": [
+      "Category:Mountains of Switzerland",
+      "Category:Mountains of Italy",
+      "Category:Mountains of France",
+      "Category:Mountains of Alaska",
+      "Category:Mountains of Washington (state)",
+      "Category:Mountains of Wyoming",
+      "Category:Mountains of Montana",
+      "Category:Mountains of Utah",
+      "Category:Mountains of Nepal",
+      "Category:Mountains of Tibet"
+    ],
+    "lookalikes": [
+      [
+        "Category:Mountains of Switzerland",
+        "Category:Mountains of Italy",
+        "Category:Mountains of France"
+      ],
+      [
+        "Category:Mountains of Alaska",
+        "Category:Mountains of Washington (state)",
+        "Category:Mountains of Wyoming",
+        "Category:Mountains of Montana",
+        "Category:Mountains of Utah"
+      ],
+      [
+        "Category:Mountains of Nepal",
+        "Category:Mountains of Tibet"
+      ]
+    ]
   }
 }
