@@ -5,7 +5,8 @@ import { getMode, type Mode } from "../game/levels";
 import { awardXp, type XpGain } from "../game/progress";
 import { xpGainBox } from "./xp";
 import { showReveal } from "./reveal";
-import { correctFeedback, wrongFeedback } from "../feedback";
+import { correctFeedback, goFeedback, tickFeedback, wrongFeedback, winFeedback } from "../feedback";
+import { confetti, countUp, floatText, rating, replay } from "../animate";
 import { renderShareButton } from "./share";
 import { buildMatch, roundView, type Match, type RoundResult } from "../game/match";
 import {
@@ -105,12 +106,22 @@ function playRound(
         <p class="hint" hidden></p>
       </header>
       <div class="feed"></div>
-      <div class="overlay loading"><p>Loading images…</p></div>
+      <div class="overlay countdown">
+        <div class="cd-card">
+          <p class="cd-round"></p>
+          <img class="cd-img" alt="" draggable="false" />
+          <strong class="cd-title"></strong>
+          <div class="cd-num loading">Loading images…</div>
+        </div>
+      </div>
     </div>
   `;
   const el = root.querySelector<HTMLElement>(".round")!;
   el.querySelector(".round-no")!.textContent = `Round ${index + 1}/${match.rounds.length} · Find:`;
   el.querySelector(".target-title")!.textContent = round.target.title;
+  el.querySelector(".cd-round")!.textContent = `Round ${index + 1} of ${match.rounds.length}`;
+  el.querySelector(".cd-title")!.textContent = round.target.title;
+  el.querySelector<HTMLImageElement>(".cd-img")!.src = round.target.thumbUrl;
 
   const hintBtn = el.querySelector<HTMLButtonElement>(".hint-btn")!;
   const hintEl = el.querySelector<HTMLElement>(".hint")!;
@@ -128,7 +139,9 @@ function playRound(
   const preloadCount = PRELOAD_COUNT * mode.columns;
   const feed = el.querySelector<HTMLElement>(".feed")!;
   feed.classList.add(`cols-${mode.columns}`);
-  const loading = el.querySelector<HTMLElement>(".loading")!;
+  feed.classList.add("pre"); // cards stay hidden until the countdown ends
+  const countdown = el.querySelector<HTMLElement>(".countdown")!;
+  const cdNum = el.querySelector<HTMLElement>(".cd-num")!;
 
   let started = false;
   let ended = false;
@@ -152,6 +165,7 @@ function playRound(
     if (ended || !root.contains(el)) return; // finished, or user left the screen
     const e = elapsed();
     timerEl.textContent = (Math.min(e, ROUND_LIMIT_MS) / 1000).toFixed(1);
+    if (e >= ROUND_LIMIT_MS - 5000) timerEl.classList.add("low"); // last 5 seconds
     if (e >= ROUND_LIMIT_MS) return finish(false);
     requestAnimationFrame(tick);
   };
@@ -159,15 +173,43 @@ function playRound(
   const startClock = () => {
     if (started || !root.contains(el)) return;
     started = true;
-    loading.remove();
     startAt = performance.now();
+    feed.classList.remove("pre");
+    feed.classList.add("enter");
     requestAnimationFrame(tick);
+  };
+
+  // 3, 2, 1, GO over the target, then the clock starts as the feed pops in.
+  let counting = false;
+  const runCountdown = () => {
+    if (counting || !root.contains(el)) return;
+    counting = true;
+    cdNum.classList.remove("loading");
+    const steps = ["3", "2", "1", "GO!"];
+    let i = 0;
+    const step = () => {
+      if (!root.contains(el)) return;
+      cdNum.textContent = steps[i];
+      cdNum.classList.toggle("go", i === 3);
+      replay(cdNum, "pop");
+      if (i === 3) {
+        goFeedback();
+        countdown.classList.add("leaving");
+        startClock();
+        setTimeout(() => countdown.remove(), 350);
+        return;
+      }
+      tickFeedback();
+      i++;
+      setTimeout(step, 700);
+    };
+    step();
   };
 
   // Build the feed. The first PRELOAD_COUNT images load eagerly and gate the clock.
   let settled = 0;
   const onSettled = () => {
-    if (++settled >= preloadCount) startClock();
+    if (++settled >= preloadCount) runCountdown();
   };
   round.feed.forEach((c, i) => {
     const card = document.createElement("button");
@@ -186,13 +228,14 @@ function playRound(
     }
     img.src = c.thumbUrl;
     card.append(img);
+    card.style.setProperty("--i", String(Math.min(i, 12)));
     // Earlier answers: greyed out and not tappable, so players can rule them out.
     if (round.done.includes(i)) {
       card.classList.add("used");
       card.disabled = true;
       card.setAttribute("aria-label", "Already an answer");
     }
-    card.addEventListener("click", () => {
+    card.addEventListener("click", (ev) => {
       if (!started || ended || card.disabled) return;
       if (i === round.targetIndex) {
         card.classList.add("correct");
@@ -203,13 +246,14 @@ function playRound(
         wrongTaps++;
         penaltyMs += WRONG_PENALTY_MS;
         wrongFeedback();
+        floatText(el, `+${WRONG_PENALTY_MS / 1000}s`, ev.clientX, ev.clientY, "bad");
         timerEl.classList.add("penalty");
         setTimeout(() => timerEl.classList.remove("penalty"), 400);
       }
     });
     feed.append(card);
   });
-  setTimeout(startClock, PRELOAD_TIMEOUT_MS);
+  setTimeout(runCountdown, PRELOAD_TIMEOUT_MS);
 }
 
 function showRoundEnd(
@@ -227,18 +271,23 @@ function showRoundEnd(
   cards[match.rounds[index].targetIndex]?.classList.add("correct");
 
   const panel = document.createElement("div");
-  panel.className = "overlay end";
+  panel.className = "overlay end" + (last.found ? " won" : " lost");
   panel.innerHTML = `
     <div class="panel">
       <h2></h2>
+      <p class="rating"></p>
       <p class="points"></p>
+      <div class="timebar"><div></div></div>
       <p class="note"></p>
       <button class="btn primary reveal-btn" type="button">See the answer</button>
       <button class="btn ghost next-btn" type="button"></button>
     </div>
   `;
   panel.querySelector("h2")!.textContent = last.found ? "Found it!" : "Time's up";
-  panel.querySelector(".points")!.textContent = `+${last.points}`;
+  panel.querySelector(".rating")!.textContent = rating(last.points, last.found);
+  panel.querySelector(".points")!.textContent = "+0";
+  const bar = panel.querySelector<HTMLElement>(".timebar div")!;
+  bar.style.width = `${Math.round(Math.max(0, 1 - last.timeMs / ROUND_LIMIT_MS) * 100)}%`;
   panel.querySelector(".note")!.textContent =
     `${last.title} · ${(last.timeMs / 1000).toFixed(1)}s` +
     (last.wrongTaps ? ` · ${last.wrongTaps} wrong (+${(last.wrongTaps * WRONG_PENALTY_MS) / 1000}s)` : "");
@@ -250,7 +299,20 @@ function showRoundEnd(
   panel.querySelector(".reveal-btn")!.addEventListener("click", () =>
     showReveal(el, roundView(match, index), nextLabel, goNext),
   );
-  el.append(panel);
+  // Let the correct card pop for a beat, then bring in the score.
+  setTimeout(
+    () => {
+      if (!root.contains(el)) return;
+      el.append(panel);
+      const pts = panel.querySelector<HTMLElement>(".points")!;
+      countUp((n) => (pts.textContent = `+${n}`), last.points, 900);
+      if (last.found) {
+        confetti(panel, last.points >= 650 ? 60 : 30);
+        winFeedback();
+      }
+    },
+    last.found ? 450 : 250,
+  );
 }
 
 function showSummary(root: HTMLElement, match: Match, results: RoundResult[], gain?: XpGain): void {
@@ -265,7 +327,8 @@ function showSummary(root: HTMLElement, match: Match, results: RoundResult[], ga
       <a class="btn ghost" href="#/">Home</a>
     </main>
   `;
-  root.querySelector(".points")!.textContent = `${total} points · ${themeLabel(match.theme)}`;
+  const totalEl = root.querySelector<HTMLElement>(".points")!;
+  countUp((n) => (totalEl.textContent = `${n} points · ${themeLabel(match.theme)}`), total, 1200);
   renderShareButton(root.querySelector("#share-slot")!, {
     heading: "Wiki Race",
     subtitle: `${themeLabel(match.theme)} · ${getMode(match.mode).label}`,
@@ -274,10 +337,15 @@ function showSummary(root: HTMLElement, match: Match, results: RoundResult[], ga
   root.querySelector("#share-slot")!.after(creditsList(match));
   if (gain) root.querySelector(".points")!.after(xpGainBox(gain));
   const ol = root.querySelector(".results")!;
-  for (const r of results) {
+  results.forEach((r, i) => {
     const li = document.createElement("li");
+    li.style.setProperty("--i", String(i));
     li.textContent = `${r.title}: ${r.found ? `${(r.timeMs / 1000).toFixed(1)}s` : "missed"} — ${r.points}`;
     ol.append(li);
+  });
+  if (total >= 2000) {
+    (root.firstElementChild as HTMLElement).style.position = "relative";
+    confetti(root.firstElementChild as HTMLElement, 50);
   }
 }
 

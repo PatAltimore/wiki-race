@@ -263,3 +263,90 @@ select.input { appearance: auto; }
 
 .custom-cat { margin-top: 1.2rem; display: grid; gap: .5rem; }
 .custom-cat label { font-family: Georgia, "Linux Libertine", serif; font-size: 1.1rem; }
+
+/* ---- game feel: motion ---- */
+.screen { animation: screenIn 0.32s ease-out backwards; }
+.menu > *, .mp-body > * { animation: riseIn 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.menu > :nth-child(2), .mp-body > :nth-child(2) { animation-delay: 0.05s; }
+.menu > :nth-child(3), .mp-body > :nth-child(3) { animation-delay: 0.1s; }
+.menu > :nth-child(4), .mp-body > :nth-child(4) { animation-delay: 0.15s; }
+.menu > :nth-child(5), .mp-body > :nth-child(5) { animation-delay: 0.2s; }
+.menu > :nth-child(n+6), .mp-body > :nth-child(n+6) { animation-delay: 0.25s; }
+.btn { transition: transform 0.12s, background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s; }
+.btn:not(:disabled):active { transform: scale(0.96); }
+.btn.primary:not(:disabled) { box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18); }
+.results li { animation: riseIn 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; animation-delay: calc(var(--i, 0) * 0.12s + 0.6s); }
+.round { animation: screenIn 0.3s ease-out backwards; } /* no fill-forwards: a lingering transform would trap the fixed overlays */
+@keyframes screenIn { from { opacity: 0; transform: translateY(10px); } }
+@keyframes riseIn { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
+
+/* countdown over the target */
+.overlay.countdown { background: #f8fbff; flex-direction: column; transition: opacity 0.3s, transform 0.3s; animation: fadeIn 0.2s both; }
+.overlay.countdown.leaving { opacity: 0; transform: scale(1.06); pointer-events: none; }
+.cd-card { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; width: min(20rem, 88vw); text-align: center; }
+.cd-round { margin: 0; color: var(--muted); font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.cd-img { width: min(15rem, 60vw); aspect-ratio: 1; object-fit: cover; border: 1px solid var(--border); padding: 3px; background: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2); animation: popIn 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.cd-title { font-family: var(--serif); font-weight: 400; font-size: 1.6rem; line-height: 1.2; overflow-wrap: anywhere; color: #000; }
+.cd-num { font-family: var(--serif); font-size: 5rem; line-height: 1; min-height: 5rem; color: var(--accent); font-weight: 700; display: flex; align-items: center; }
+.cd-num.loading { font-size: 1rem; font-weight: 400; color: var(--muted); animation: pulse 1s ease-in-out infinite; }
+.cd-num.go { color: var(--ok); }
+.cd-num.pop { animation: numPop 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes numPop { 0% { transform: scale(2.2); opacity: 0; } 35% { transform: scale(0.9); opacity: 1; } 55% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@keyframes popIn { from { transform: scale(0.6) rotate(-4deg); opacity: 0; } }
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes pulse { 50% { opacity: 0.4; } }
+
+/* the feed pops in at GO */
+.feed.pre .card { opacity: 0; }
+.feed.enter .card { animation: cardIn 0.4s cubic-bezier(0.2, 1.3, 0.4, 1) both; animation-delay: calc(var(--i, 0) * 45ms); }
+.feed.enter .card.used { animation-name: cardInUsed; }
+@keyframes cardIn { from { opacity: 0; transform: translateY(18px) scale(0.9); } }
+@keyframes cardInUsed { from { opacity: 0; transform: scale(0.9); } }
+.card { transition: transform 0.1s; }
+.card:not(:disabled):active { transform: scale(0.97); }
+.feed .card.wrong { animation: shake 0.35s, wrongFlash 0.5s; }
+.feed .card.correct { animation: correctPop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); box-shadow: 0 0 0 4px rgba(20, 134, 109, 0.35), 0 0 22px rgba(20, 134, 109, 0.55); position: relative; z-index: 2; }
+@keyframes correctPop { 0% { transform: scale(1); } 40% { transform: scale(1.1); } 100% { transform: scale(1); } }
+@keyframes wrongFlash { 0% { background: #f55; } }
+
+/* timer */
+.timer { transition: color 0.2s; }
+.timer.penalty { animation: timerHit 0.4s; }
+.timer.low { color: var(--bad); animation: heartbeat 0.8s ease-in-out infinite; }
+@keyframes timerHit { 30% { transform: scale(1.35); } }
+@keyframes heartbeat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.18); } 30% { transform: scale(1); } 45% { transform: scale(1.1); } }
+
+/* floating "+2s" */
+.floaty { position: absolute; z-index: 20; pointer-events: none; font-weight: 800; font-size: 1.4rem; color: var(--ok); text-shadow: 0 1px 0 #fff, 0 0 6px #fff; transform: translate(-50%, -50%); animation: floatUp 0.9s ease-out forwards; }
+.floaty.bad { color: var(--bad); }
+@keyframes floatUp { to { transform: translate(-50%, -190%) scale(1.3); opacity: 0; } }
+
+/* round-end overlay */
+.overlay.end { animation: fadeIn 0.25s both; overflow: hidden; }
+.overlay.end .panel { position: relative; animation: panelIn 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) both; border-top: 5px solid var(--ok); }
+.overlay.lost .panel { border-top-color: var(--bad); }
+.overlay.end h2 { animation: slam 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) 0.15s both; font-size: 1.8rem; }
+.overlay.lost h2 { color: var(--bad); }
+.overlay.won h2 { color: var(--ok); }
+.panel .rating { font-weight: 700; color: var(--muted); animation: riseIn 0.4s ease-out 0.35s both; }
+.panel .points { animation: riseIn 0.4s ease-out 0.25s both; font-variant-numeric: tabular-nums; font-size: 3.2rem; }
+.timebar { height: 8px; background: #eaecf0; border-radius: 4px; overflow: hidden; }
+.timebar div { height: 100%; background: linear-gradient(90deg, var(--ok), #7fd1b9); border-radius: 4px; transform-origin: left; animation: barGrow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s both; }
+.overlay.lost .timebar div { background: var(--bad); }
+.overlay.end .btn { animation: riseIn 0.4s ease-out 0.6s both; }
+@keyframes panelIn { from { transform: translateY(40px) scale(0.7); opacity: 0; } }
+@keyframes slam { from { transform: scale(2.4); opacity: 0; } }
+@keyframes barGrow { from { transform: scaleX(0); } }
+
+/* confetti */
+.confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 30; }
+.confetti i { position: absolute; top: -12px; width: 8px; height: 14px; opacity: 0; animation: confettiFall 1.8s ease-in forwards; }
+@keyframes confettiFall { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 100% { transform: translate(var(--dx), 105vh) rotate(var(--rot)); opacity: 0.9; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .screen, .round, .menu > *, .mp-body > *, .results li, .feed.enter .card, .card.correct, .card.wrong,
+  .timer.low, .timer.penalty, .floaty, .overlay.end, .overlay.end *, .overlay.countdown, .cd-img, .cd-num, .confetti i {
+    animation: none !important;
+  }
+  .feed.pre .card { opacity: 1; }
+}

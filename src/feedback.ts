@@ -60,3 +60,17 @@ export function wrongFeedback(): void {
   beep([180], 220, "square", 0.08);
   vibrate([25, 40, 25]);
 }
+
+export function tickFeedback(): void {
+  beep([520], 90, "triangle", 0.1);
+  vibrate(10);
+}
+
+export function goFeedback(): void {
+  beep([784, 1047], 120, "triangle", 0.12);
+  vibrate(25);
+}
+
+export function winFeedback(): void {
+  beep([523, 659, 784, 1047], 90, "triangle", 0.1);
+}
