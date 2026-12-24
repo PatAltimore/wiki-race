@@ -14,6 +14,7 @@ import { customId } from "../wiki/custom";
 import { MODES, isUnlocked } from "../game/levels";
 import { awardXp, levelOf, type XpGain } from "../game/progress";
 import { xpGainBox } from "./xp";
+import { replay } from "../animate";
 import {
   correctFeedback,
   fanfareFeedback,
@@ -370,10 +371,19 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
           <div class="chips"></div>
         </header>
         <div class="feed"></div>
-        <div class="overlay loading"><p>Loading images…</p></div>
+        <div class="overlay countdown loading">
+          <div class="cd-card">
+            <p class="cd-round"></p>
+            <strong class="cd-title"></strong>
+            <p class="cd-note">Loading images…</p>
+            <div class="cd-num" hidden></div>
+          </div>
+        </div>
       </div>`;
     const r = root.querySelector<HTMLElement>(".round")!;
     r.querySelector(".round-no")!.textContent = `Round ${m.index + 1}/${m.total} · Find:`;
+    r.querySelector(".cd-round")!.textContent = `Round ${m.index + 1} of ${m.total}`;
+    r.querySelector(".cd-title")!.textContent = m.target.title;
     r.querySelector(".target-title")!.textContent = m.target.title;
     const hintBtn = r.querySelector<HTMLButtonElement>(".hint-btn")!;
     const hintEl = r.querySelector<HTMLElement>(".hint")!;
@@ -387,7 +397,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     });
 
     const feed = r.querySelector<HTMLElement>(".feed")!;
-    feed.classList.add(`cols-${m.columns}`);
+    feed.classList.add(`cols-${m.columns}`, "pre"); // cards pop in at GO
     const preloadCount = PRELOAD_COUNT * m.columns;
     const st: RoundState = {
       index: m.index,
@@ -411,11 +421,12 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     const ready = () => {
       if (sentReady) return;
       sentReady = true;
-      st.overlay.firstElementChild!.textContent = "Waiting for other players…";
+      st.overlay.querySelector(".cd-note")!.textContent = "Waiting for other players…";
       client.send({ t: "ready" });
     };
     m.feed.forEach((url, i) => {
       const card = el("button", "card");
+      card.style.setProperty("--i", String(Math.min(i, 12)));
       card.type = "button";
       const img = el("img");
       img.alt = "";
@@ -451,13 +462,33 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     if (!st) return;
     st.startAt = startAt;
     st.limitMs = limitMs;
-    st.overlay.firstElementChild!.textContent = "Get ready…";
-    const untilGo = Math.max(0, startAt - serverNow());
-    tickFeedback();
-    window.setTimeout(() => {
+    // 3, 2, 1, GO! timed against the server's start time, so everyone sees GO together.
+    st.overlay.querySelector(".cd-note")?.remove();
+    const num = st.overlay.querySelector<HTMLElement>(".cd-num")!;
+    num.hidden = false;
+    const steps: [number, string][] = [[3, "3"], [2, "2"], [1, "1"], [0, "GO!"]];
+    for (const [secsLeft, label] of steps) {
+      const wait = startAt - secsLeft * 1000 - serverNow();
+      if (wait < -400) continue; // joined late: skip steps already gone
+      window.setTimeout(() => {
+        if (round !== st || !st.root.isConnected) return;
+        num.textContent = label;
+        num.classList.toggle("go", secsLeft === 0);
+        replay(num, "pop");
+        if (secsLeft === 0) {
+          goFeedback();
+          st.overlay.classList.add("leaving");
+          st.feed.classList.remove("pre");
+          st.feed.classList.add("enter");
+          window.setTimeout(() => st.overlay.remove(), 350);
+        } else tickFeedback();
+      }, Math.max(0, wait));
+    }
+    if (serverNow() > startAt + 400) {
+      // Reconnected mid-round: no countdown, straight into the feed.
       st.overlay.remove();
-      if (round === st) goFeedback();
-    }, untilGo);
+      st.feed.classList.remove("pre");
+    }
     stopTicker();
     let lastLow = -1;
     const tick = () => {

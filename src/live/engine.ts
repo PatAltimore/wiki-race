@@ -14,7 +14,8 @@ import {
 } from "./protocol";
 
 /** Pause after "prepare" so every client can start from the same moment. */
-export const GO_DELAY_MS = 600;
+/** Between "go" being announced and the clock starting: the clients' 3-2-1 countdown. */
+export const GO_DELAY_MS = 3000;
 /** A lobby player who drops (say, to open a messaging app) keeps their seat this long. */
 export const AWAY_MS = 5 * 60_000;
 /** Start anyway if someone's images are slow to load. */
