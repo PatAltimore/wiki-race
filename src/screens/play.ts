@@ -12,7 +12,7 @@ import { buildMatch, roundView, type Match, type RoundResult } from "../game/mat
 import {
   ROUND_LIMIT_MS,
   WRONG_PENALTY_MS,
-  scoreForTime,
+  scoreForRound,
 } from "../game/scoring";
 
 /** How many images must finish loading before the clock starts. */
@@ -100,7 +100,7 @@ function playRound(
           <strong class="target-title"></strong>
         </div>
         <div class="target-side">
-          <button class="hint-btn" type="button">Hint</button>
+          <button class="hint-btn" type="button">Hint (−25%)</button>
           <span class="timer">0.0</span>
         </div>
         <p class="hint" hidden></p>
@@ -126,7 +126,11 @@ function playRound(
   if (round.target.description) {
     hintEl.textContent = round.target.description;
     hintBtn.addEventListener("click", () => {
+      if (!started || ended) return;
+      hinted = true; // once revealed, the cost applies even if you hide it again
       hintEl.hidden = !hintEl.hidden;
+      hintBtn.textContent = "Hint (−25%)";
+      hintBtn.classList.add("used");
     });
   } else {
     hintBtn.hidden = true;
@@ -146,16 +150,17 @@ function playRound(
   let startAt = 0;
   let penaltyMs = 0;
   let wrongTaps = 0;
+  let hinted = false;
   const elapsed = () => performance.now() - startAt + penaltyMs;
 
   const finish = (found: boolean) => {
     if (ended) return;
     ended = true;
     const timeMs = Math.min(elapsed(), ROUND_LIMIT_MS);
-    const points = found ? scoreForTime(timeMs) : 0;
+    const points = found ? scoreForRound(timeMs, hinted) : 0;
     timerEl.textContent = (timeMs / 1000).toFixed(1);
     feed.classList.add("done");
-    const result: RoundResult = { title: round.target.title, found, timeMs, wrongTaps, points };
+    const result: RoundResult = { title: round.target.title, found, timeMs, wrongTaps, points, hinted };
     showRoundEnd(root, el, match, index, [...results, result], onFinish);
   };
 
@@ -288,6 +293,7 @@ function showRoundEnd(
   bar.style.width = `${Math.round(Math.max(0, 1 - last.timeMs / ROUND_LIMIT_MS) * 100)}%`;
   panel.querySelector(".note")!.textContent =
     `${last.title} · ${(last.timeMs / 1000).toFixed(1)}s` +
+    (last.hinted ? " · hint −25%" : "") +
     (last.wrongTaps ? ` · ${last.wrongTaps} wrong (+${(last.wrongTaps * WRONG_PENALTY_MS) / 1000}s)` : "");
   const goNext = () =>
     isLast ? onFinish(match, results) : playRound(root, match, index + 1, results, onFinish);

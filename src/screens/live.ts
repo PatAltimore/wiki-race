@@ -186,6 +186,16 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         return updateChips();
       case "tapped":
         return onTapped(m);
+      case "hint": {
+        if (!round || m.index !== round.index) return;
+        const h = round.root.querySelector<HTMLElement>(".hint");
+        if (h) {
+          h.textContent = m.text;
+          h.hidden = false;
+        }
+        round.root.querySelector(".hint-btn")?.classList.add("used");
+        return;
+      }
       case "round_end":
         players = m.players;
         return showRoundEnd(m);
@@ -316,7 +326,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       <div class="round">
         <header class="target-bar">
           <div class="target-main"><span class="round-no"></span><strong class="target-title"></strong></div>
-          <div class="target-side"><span class="timer">0.0</span></div>
+          <div class="target-side"><button class="hint-btn" type="button">Hint (−25%)</button><span class="timer">0.0</span></div>
           <p class="hint"></p>
           <div class="chips"></div>
         </header>
@@ -326,8 +336,16 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     const r = root.querySelector<HTMLElement>(".round")!;
     r.querySelector(".round-no")!.textContent = `Round ${m.index + 1}/${m.total} · Find:`;
     r.querySelector(".target-title")!.textContent = m.target.title;
-    r.querySelector(".hint")!.textContent = m.target.description;
-    if (!m.target.description) r.querySelector(".hint")!.remove();
+    const hintBtn = r.querySelector<HTMLButtonElement>(".hint-btn")!;
+    const hintEl = r.querySelector<HTMLElement>(".hint")!;
+    hintEl.hidden = true;
+    if (!m.target.hasHint) hintBtn.hidden = true;
+    // The server only sends the hint when asked, and takes 25% off this round's points.
+    hintBtn.addEventListener("click", () => {
+      if (round?.startAt == null || round.foundMs != null || hintBtn.classList.contains("used")) return;
+      hintBtn.classList.add("used");
+      client.send({ t: "hint" });
+    });
 
     const feed = r.querySelector<HTMLElement>(".feed")!;
     feed.classList.add(`cols-${m.columns}`);
@@ -490,7 +508,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       const tr = el("tr");
       const th = el("th", "", (p?.nickname ?? "?") + (r.id === me ? " (you)" : ""));
       const time = el("td", "", r.found ? `${secs(r.timeMs)}s` : "missed");
-      const pts = el("td", r.points ? "win" : "", `+${r.points}`);
+      const pts = el("td", r.points ? "win" : "", `+${r.points}${r.hinted ? " (hint)" : ""}`);
       const tot = el("td", "", String(p?.total ?? 0));
       tr.append(th, time, pts, tot);
       table.tBodies[0].append(tr);

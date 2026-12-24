@@ -8,6 +8,8 @@ export interface RoundResult {
   timeMs: number;
   wrongTaps: number;
   points: number;
+  /** The hint was revealed, which costs 25% of the round's points. Missing on older matches. */
+  hinted?: boolean;
 }
 
 export const ROUNDS = 5;

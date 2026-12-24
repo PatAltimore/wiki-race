@@ -67,3 +67,15 @@ describe("buildMatch", () => {
     expect(JSON.parse(JSON.stringify(m))).toEqual(m);
   });
 });
+
+import { HINT_MULTIPLIER, scoreForRound } from "../src/game/scoring";
+
+describe("hint cost", () => {
+  it("takes 25% off when the hint was revealed", () => {
+    expect(HINT_MULTIPLIER).toBe(0.75);
+    expect(scoreForRound(0, false)).toBe(1000);
+    expect(scoreForRound(0, true)).toBe(750);
+    expect(scoreForRound(15_000, true)).toBe(375);
+    expect(scoreForRound(30_000, true)).toBe(0);
+  });
+});

@@ -16,6 +16,7 @@ export type ClientMsg =
   | { t: "start"; theme: string; mode?: string }
   | { t: "ready" }
   | { t: "tap"; index: number }
+  | { t: "hint" }
   | { t: "again" };
 
 export interface ProgressEntry {
@@ -32,6 +33,8 @@ export interface RoundPlayerResult {
   found: boolean;
   timeMs: number;
   points: number;
+  /** Used the hint, so the points are 25% lower. */
+  hinted?: boolean;
 }
 
 export type ErrorCode =
@@ -55,7 +58,8 @@ export type ServerMsg =
       t: "prepare";
       index: number;
       total: number;
-      target: { title: string; description: string };
+      /** The hint text is not sent here: ask for it with "hint", which costs 25% of the round. */
+      target: { title: string; hasHint: boolean };
       /** Thumbnail URLs only: the server never says which one is the target until the round ends. */
       feed: string[];
       /** Feed indices that were the answer in earlier rounds (greyed out, not tappable). */
@@ -66,6 +70,7 @@ export type ServerMsg =
       mode: string;
       columns: number;
     }
+  | { t: "hint"; index: number; text: string }
   | { t: "go"; index: number; startAt: number; limitMs: number }
   | { t: "progress"; index: number; players: ProgressEntry[] }
   | { t: "tapped"; index: number; card: number; correct: boolean; penaltyMs: number; foundMs: number | null }

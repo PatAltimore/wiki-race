@@ -134,6 +134,7 @@ select.input { appearance: auto; }
 .timer { font-variant-numeric: tabular-nums; font-size: 1.5rem; font-weight: 700; min-width: 3.2ch; text-align: right; }
 .timer.penalty { color: var(--bad); }
 .hint-btn { background: #f8f9fa; border: 1px solid var(--border); color: var(--fg); border-radius: 2px; padding: 0.2rem 0.55rem; font: inherit; cursor: pointer; }
+.hint-btn.used { opacity: 0.55; }
 .hint { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 0.9rem; font-style: italic; }
 
 .feed {

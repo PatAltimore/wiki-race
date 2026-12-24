@@ -1,4 +1,4 @@
-import { ROUND_LIMIT_MS, WRONG_PENALTY_MS, scoreForTime } from "../game/scoring";
+import { ROUND_LIMIT_MS, WRONG_PENALTY_MS, scoreForRound } from "../game/scoring";
 import type { Match } from "../game/match";
 import { isCustomTheme } from "../wiki/custom";
 import { MODE_IDS, getMode } from "../game/levels";
@@ -39,6 +39,8 @@ interface Player {
   foundMs: number | null;
   out: boolean;
   tapped: Set<number>;
+  /** Asked for the hint this round: costs 25% of the round's points. */
+  hinted: boolean;
 }
 
 type Phase = "lobby" | "building" | "prepare" | "running" | "between" | "final";
@@ -138,6 +140,8 @@ export class RoomEngine {
         return;
       case "tap":
         return this.onTap(id, msg.index);
+      case "hint":
+        return this.onHint(id);
       case "again":
         return this.onAgain(id);
       default:
@@ -202,13 +206,14 @@ export class RoomEngine {
       p.foundMs = null;
       p.out = false;
       p.tapped = new Set();
+      p.hinted = false;
     }
     const target = match.feed[match.rounds[i].targetIndex];
     this.lastPrepare = {
       t: "prepare",
       index: i,
       total: match.rounds.length,
-      target: { title: target.title, description: target.description },
+      target: { title: target.title, hasHint: !!target.description },
       feed: match.feed.map((c) => c.thumbUrl),
       done: this.doneIndices(i),
       limitMs: ROUND_LIMIT_MS,
@@ -271,6 +276,16 @@ export class RoomEngine {
     this.maybeEndRound();
   }
 
+  /** The hint is only sent on request, so asking for it can be charged for. */
+  private onHint(id: string): void {
+    const p = this.players.get(id)!;
+    if (this.phase !== "running" || p.foundMs !== null || p.out) return;
+    const target = this.match!.feed[this.match!.rounds[this.index].targetIndex];
+    if (!target.description) return;
+    p.hinted = true;
+    this.out(id, { t: "hint", index: this.index, text: target.description });
+  }
+
   private maybeEndRound(): void {
     if (this.phase !== "running") return;
     const done = [...this.players.values()]
@@ -287,9 +302,9 @@ export class RoomEngine {
     const target = match.feed[targetIndex];
     const results = [...this.players.values()].map((p) => {
       const found = p.foundMs !== null;
-      const points = found ? scoreForTime(p.foundMs!) : 0;
+      const points = found ? scoreForRound(p.foundMs!, p.hinted) : 0;
       p.total += points;
-      return { id: p.id, found, timeMs: p.foundMs ?? ROUND_LIMIT_MS, points };
+      return { id: p.id, found, timeMs: p.foundMs ?? ROUND_LIMIT_MS, points, hinted: p.hinted };
     });
     this.phase = "between";
     this.nextAt = this.deps.now() + BETWEEN_MS;
@@ -319,6 +334,13 @@ export class RoomEngine {
 
   // ---- output ----
 
+  /** A player who reconnects after asking for the hint gets it again. */
+  private resendHint(id: string): void {
+    if (!this.players.get(id)?.hinted) return;
+    const target = this.match!.feed[this.match!.rounds[this.index].targetIndex];
+    this.out(id, { t: "hint", index: this.index, text: target.description });
+  }
+
   private sync(id: string): void {
     switch (this.phase) {
       case "building":
@@ -329,6 +351,7 @@ export class RoomEngine {
       case "running":
         if (this.lastPrepare) this.out(id, this.lastPrepare);
         if (this.lastGo) this.out(id, this.lastGo);
+        this.resendHint(id);
         return this.out(id, { t: "progress", index: this.index, players: this.progress() });
       case "between":
         if (this.lastRoundEnd) {
@@ -401,7 +424,7 @@ export class RoomEngine {
   }
 
   private newPlayer(id: string, nickname: string): Player {
-    return { id, nickname, connected: true, total: 0, wrong: 0, penaltyMs: 0, foundMs: null, out: false, tapped: new Set() };
+    return { id, nickname, connected: true, total: 0, wrong: 0, penaltyMs: 0, foundMs: null, out: false, tapped: new Set(), hinted: false };
   }
 
   private clearTimers(): void {

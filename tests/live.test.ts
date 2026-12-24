@@ -220,6 +220,31 @@ describe("a round", () => {
     expect(s.last("b", "progress").players.find((p: any) => p.id === "a").foundMs).toBe(3000);
   });
 
+  it("keeps the hint back until asked, then takes 25% off that player's round", async () => {
+    const s = lobby3();
+    await startGame(s);
+    expect(JSON.stringify(s.last("a", "prepare"))).not.toContain("Desc");
+    expect(s.last("a", "prepare").target.hasHint).toBe(true);
+    s.advance(GO_DELAY_MS + 2000);
+    s.send("a", { t: "hint" });
+    expect(s.last("a", "hint").text).toMatch(/^Desc /);
+    expect(s.msgs("b", "hint")).toHaveLength(0);
+    s.send("a", { t: "tap", index: TARGET(0) });
+    s.send("b", { t: "tap", index: TARGET(0) });
+    s.advance(31_000); // c never answers, so the round ends on the clock
+    const end = s.last("a", "round_end");
+    const pa = end.results.find((r: any) => r.id === "a");
+    const pb = end.results.find((r: any) => r.id === "b");
+    expect(pa).toMatchObject({ points: 700, hinted: true }); // 933 * 0.75
+    expect(pb.points).toBe(933);
+  });
+
+  it("ignores a hint request outside a running round", async () => {
+    const s = lobby3();
+    s.send("a", { t: "hint" });
+    expect(s.msgs("a", "hint")).toHaveLength(0);
+  });
+
   it("charges 2 s per wrong tap and ignores repeats of the same card", async () => {
     const s = lobby3();
     await startGame(s);
