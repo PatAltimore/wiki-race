@@ -14,6 +14,7 @@ import { MODES, gridLayout, isUnlocked } from "../game/levels";
 import { scoreForGrid, GRID_MAX_MISSES } from "../game/scoring";
 import { awardXp, levelOf, type XpGain } from "../game/progress";
 import { xpGainBox } from "./xp";
+import { photoList } from "./credits";
 import { mountCollage } from "./collage";
 import { countUp, imagePreview, nudgeHint, paintTimer, replay } from "../animate";
 import {
@@ -701,7 +702,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     (st?.root ?? root).append(sheet);
   }
 
-  function showFinal(feedInfo: { title: string; fileName: string }[]): void {
+  function showFinal(feedInfo: { title: string; fileName: string; thumbUrl?: string }[]): void {
     stopTicker();
     round = null;
     const host = players.find((p) => p.id === me)?.host ?? false;
@@ -719,23 +720,7 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
     playMusic("final", 2200); // after the fanfare
     if (me_ && gameTheme && !gain) gain = awardXp(gameTheme, gameMode, me_.total); // once per race
     if (gain) root.querySelector("h1")!.after(xpGainBox(gain));
-    const cred = el("details");
-    cred.append(el("summary", "", "All images in this race"));
-    const ul = el("ul", "credits");
-    for (const f of feedInfo) {
-      const li = el("li");
-      const art = el("a", "", f.title);
-      art.href = `https://en.wikipedia.org/wiki/${encodeURIComponent(f.title.replace(/ /g, "_"))}`;
-      const img = el("a", "", " (image)");
-      img.href = `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(f.fileName.replace(/ /g, "_"))}`;
-      for (const x of [art, img]) {
-        x.target = "_blank";
-        x.rel = "noopener";
-      }
-      li.append(art, img);
-      ul.append(li);
-    }
-    cred.append(ul);
+    const cred = photoList("All photos in this race", feedInfo);
     root.querySelector("#again")!.before(cred);
     const again = root.querySelector("#again")!;
     if (host) {

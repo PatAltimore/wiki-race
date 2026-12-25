@@ -411,6 +411,7 @@ describe("whole game", () => {
     }
     const fin = s.last("a", "final");
     expect(fin.feed).toHaveLength(30); // everything is revealed once the race is over
+    expect(fin.feed[0].thumbUrl).toContain("upload.wikimedia.org"); // so the results can show each photo
     expect(fin.players.every((p: any) => p.total === 5 * 967)).toBe(true);
 
     s.send("b", { t: "again" });

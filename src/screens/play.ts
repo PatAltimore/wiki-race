@@ -9,6 +9,7 @@ import { correctFeedback, goFeedback, playMusic, stopMusic, tickFeedback, wrongF
 import { confetti, countUp, flash, floatText, imagePreview, nudgeHint, paintTimer, rating, replay } from "../animate";
 import { previewMsFor } from "../game/preview";
 import { renderShareButton } from "./share";
+import { photoList } from "./credits";
 import { buildMatch, roundView, type Match, type RoundResult } from "../game/match";
 import {
   ROUND_LIMIT_MS,
@@ -451,28 +452,7 @@ export function showSummary(
   }
 }
 
-/** Every image in the match with links to its article and Commons file page. */
+/** Every image in the match: the picture, its article and its Commons file page. */
 function creditsList(match: SummaryMatch): HTMLElement {
-  const det = document.createElement("details");
-  const sum = document.createElement("summary");
-  sum.textContent = "All images in this match";
-  const ul = document.createElement("ul");
-  ul.className = "credits";
-  for (const c of match.feed) {
-    const li = document.createElement("li");
-    const a = document.createElement("a");
-    a.href = `https://en.wikipedia.org/wiki/${encodeURIComponent(c.title.replace(/ /g, "_"))}`;
-    a.textContent = c.title;
-    const f = document.createElement("a");
-    f.href = `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(c.fileName.replace(/ /g, "_"))}`;
-    f.textContent = " (image)";
-    for (const x of [a, f]) {
-      x.target = "_blank";
-      x.rel = "noopener";
-    }
-    li.append(a, f);
-    ul.append(li);
-  }
-  det.append(sum, ul);
-  return det;
+  return photoList("All photos in this match", match.feed);
 }

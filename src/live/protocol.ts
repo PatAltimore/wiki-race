@@ -113,7 +113,7 @@ export type ServerMsg =
       t: "final";
       players: PlayerInfo[];
       /** Now that the race is over: every image, for attribution links. */
-      feed: { title: string; fileName: string }[];
+      feed: { title: string; fileName: string; thumbUrl?: string }[];
     }
   | { t: "error"; code: ErrorCode; message: string };
 

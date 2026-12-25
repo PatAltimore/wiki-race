@@ -445,7 +445,7 @@ export class RoomEngine {
         ? {
             t: "final",
             players,
-            feed: (this.match?.feed ?? []).map((c) => ({ title: c.title, fileName: c.fileName })),
+            feed: (this.match?.feed ?? []).map((c) => ({ title: c.title, fileName: c.fileName, thumbUrl: c.thumbUrl })),
           }
         : { t: "lobby", players },
     );
