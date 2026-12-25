@@ -17,6 +17,7 @@ export type ClientMsg =
   | { t: "ready" }
   | { t: "tap"; index: number }
   | { t: "hint" }
+  /** Host, after a race: everyone goes back to the lobby together. */
   | { t: "again" };
 
 export interface ProgressEntry {

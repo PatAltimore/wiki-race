@@ -50,3 +50,23 @@ describe("collage layout", () => {
     expect(c.rows.flatMap((r) => r.tiles)).toHaveLength(3);
   });
 });
+
+describe("keeping the arrangement", () => {
+  const aspects = [1.5, 0.67, 1, 2, 0.5, 1.33, 0.75, 1.78, 1];
+  const where = (c: ReturnType<typeof layoutCollage>) => c.rows.map((r) => r.tiles.map((t) => t.index));
+
+  it("rescales without moving a picture when the height shrinks", () => {
+    const a = layoutCollage(aspects, 355, 600, 6);
+    const b = layoutCollage(aspects, 355, 560, 6, 10, a.arrangement!);
+    expect(where(b)).toEqual(where(a));
+    const aH = a.rows.reduce((s, r) => s + r.h, 0);
+    const bH = b.rows.reduce((s, r) => s + r.h, 0);
+    expect(bH).toBeLessThanOrEqual(aH + 0.5);
+    expect(bH + 6 * (b.rows.length - 1)).toBeLessThanOrEqual(560.5);
+  });
+
+  it("a fresh search on the smaller space may choose differently, which is why it is kept", () => {
+    const fresh = layoutCollage(aspects, 355, 300, 6);
+    expect(fresh.rows.flatMap((r) => r.tiles)).toHaveLength(aspects.length);
+  });
+});

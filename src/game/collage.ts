@@ -17,8 +17,15 @@ export interface CollageRow {
   w: number;
   h: number;
 }
+/** Which pictures sit in which row, in what order: what a layout search decides. */
+export interface Arrangement {
+  order: number[];
+  /** End position (exclusive, into `order`) of each row. */
+  cuts: number[];
+}
 export interface Collage {
   rows: CollageRow[];
+  arrangement: Arrangement | null;
   /** Area of the smallest picture: what the arrangement is chosen to maximise. */
   area: number;
 }
@@ -48,9 +55,20 @@ function shuffled(n: number, rnd: () => number): number[] {
   return a;
 }
 
-export function layoutCollage(aspects: readonly number[], width: number, height: number, gap = 6, tries = 10): Collage {
+/**
+ * Lay the pictures out. Pass the `arrangement` from an earlier call to keep every picture in
+ * the same place and only rescale (e.g. when the space shrinks a little): no re-search.
+ */
+export function layoutCollage(
+  aspects: readonly number[],
+  width: number,
+  height: number,
+  gap = 6,
+  tries = 10,
+  keep?: Arrangement,
+): Collage {
   const n = aspects.length;
-  if (!n || width <= 0 || height <= 0) return { rows: [], area: 0 };
+  if (!n || width <= 0 || height <= 0) return { rows: [], arrangement: null, area: 0 };
   const asp = aspects.map(clampAspect);
   let best: { order: number[]; cuts: number[]; area: number; total: number; s: number } | null = null;
 
@@ -58,7 +76,20 @@ export function layoutCollage(aspects: readonly number[], width: number, height:
   const rnd = lcg(n * 7919 + 13);
   for (let t = 1; t < tries; t++) orders.push(shuffled(n, rnd));
 
-  for (const order of orders) {
+  if (keep && keep.order.length === n && keep.cuts[keep.cuts.length - 1] === n) {
+    // Same arrangement, new size: work out only the scale.
+    let sumH = 0;
+    let start = 0;
+    for (const end of keep.cuts) {
+      const idx = keep.order.slice(start, end);
+      sumH += (width - gap * (idx.length - 1)) / idx.reduce((sum, i) => sum + asp[i], 0);
+      start = end;
+    }
+    const free = height - gap * (keep.cuts.length - 1);
+    if (free > 0) best = { order: keep.order, cuts: keep.cuts, area: 0, total: 0, s: Math.min(1, free / sumH) };
+  }
+
+  for (const order of best ? [] : orders) {
     const prefix = [0];
     for (const i of order) prefix.push(prefix[prefix.length - 1] + asp[i]);
     const cuts: number[] = [];
@@ -91,7 +122,7 @@ export function layoutCollage(aspects: readonly number[], width: number, height:
     };
     go(0, 0, 0, Infinity);
   }
-  if (!best) return { rows: [], area: 0 };
+  if (!best) return { rows: [], arrangement: null, area: 0 };
 
   const { order, cuts, s, area } = best as { order: number[]; cuts: number[]; area: number; s: number };
   const rows: CollageRow[] = [];
@@ -105,5 +136,5 @@ export function layoutCollage(aspects: readonly number[], width: number, height:
     rows.push({ tiles, w: tiles.reduce((sum, t) => sum + t.w, 0) + gap * (idx.length - 1), h });
     start = end;
   }
-  return { rows, area };
+  return { rows, arrangement: { order, cuts }, area };
 }

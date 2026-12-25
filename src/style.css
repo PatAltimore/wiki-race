@@ -567,3 +567,6 @@ body::after { width: 26rem; height: 26rem; right: -10rem; bottom: 4vh; backgroun
 .crow { display: flex; gap: 6px; justify-content: center; }
 .feed.grid.collage .tile { flex: none; padding: 0; border: 1px solid var(--border-soft); box-sizing: border-box; }
 .feed.grid.collage .tile.correct { padding: 0; border: 3px solid var(--ok); }
+
+/* Live grid: the waiting banner is always in the layout (just invisible) so the board never resizes */
+.grid-round .waiting.idle { visibility: hidden; }

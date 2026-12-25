@@ -216,6 +216,8 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         players = m.players;
         return showRoundEnd(m);
       case "final":
+        // "Play again" returns to the lobby with what was just played already selected.
+        if (gameTheme) Object.assign(pick, { theme: gameTheme, mode: gameMode, style: gameStyle });
         players = m.players;
         return showFinal(m.feed);
       case "error":
@@ -400,6 +402,9 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       feed.classList.add("grid", "pre");
       const pips = r.querySelector(".pips")!;
       for (let i = 0; i < GRID_MAX_MISSES; i++) pips.append(el("i"));
+      // The "waiting for the others" banner takes its space from the start, so showing it later
+      // doesn't shrink the board and move the pictures.
+      r.append(el("div", "waiting idle", "Found it! Waiting for the others…"));
     } else feed.classList.add(`cols-${m.columns}`, "pre"); // cards pop in at GO
     // Grid style waits for the whole board; scroll style for the first few rows.
     const preloadCount = grid ? m.feed.length : PRELOAD_COUNT * m.columns;
@@ -547,8 +552,8 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
       correctFeedback();
       st.feed.classList.add("done");
       st.timer.textContent = secs(m.foundMs ?? 0);
-      const note = el("div", "waiting", "Found it! Waiting for the others…");
-      st.root.append(note);
+      st.root.querySelector(".waiting.idle")?.classList.remove("idle");
+      if (!st.root.querySelector(".waiting")) st.root.append(el("div", "waiting", "Found it! Waiting for the others…"));
     } else {
       card.classList.add("wrong", "shake");
       (card as HTMLButtonElement).disabled = true;
@@ -561,7 +566,11 @@ function enterRoom(root: HTMLElement, code: string, nickname: string, create: bo
         if (m.out) {
           st.out = true;
           st.feed.classList.add("done");
-          st.root.append(el("div", "waiting", "Out for this round. Waiting for the others…"));
+          const w = st.root.querySelector(".waiting");
+          if (w) {
+            w.textContent = "Out for this round. Waiting for the others…";
+            w.classList.remove("idle");
+          } else st.root.append(el("div", "waiting", "Out for this round. Waiting for the others…"));
         }
       } else {
         st.timer.classList.add("penalty");

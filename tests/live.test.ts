@@ -416,11 +416,14 @@ describe("whole game", () => {
     s.send("b", { t: "again" });
     expect(s.last("b", "error").code).toBe("not_host");
     s.send("a", { t: "again" });
-    // Same category, same people: straight into building the next race.
+    // Same people, back in the lobby with their scores cleared; the host starts the next race.
+    const lobby = s.last("c", "lobby");
+    expect(lobby.players.map((p: any) => p.nickname)).toEqual(["A", "B", "C"]);
+    expect(lobby.players.every((p: any) => p.total === 0)).toBe(true);
+    s.send("a", { t: "start", theme: "food", mode: "normal" });
     expect(s.last("c", "building")).toMatchObject({ theme: "food", mode: "normal" });
     await s.flush();
-    const next = s.last("c", "prepare");
-    expect(next.index).toBe(0);
+    expect(s.last("c", "prepare").index).toBe(0);
   });
 
   it("play again with too few players left goes back to the lobby", async () => {
@@ -610,5 +613,22 @@ describe("grid style timing", () => {
     s.send("b", { t: "tap", index: 2 });
     const end = s.last("a", "round_end");
     expect(end.results.map((r: any) => r.points)).toEqual([500, 500]);
+  });
+});
+
+describe("play again with a different theme", () => {
+  it("the same players can start a race with another theme and style from the lobby", async () => {
+    const s = lobby3();
+    s.send("a", { t: "start", theme: "food" });
+    await s.flush();
+    for (let r = 0; r < 5; r++) {
+      for (const id of ["a", "b", "c"]) s.send(id, { t: "ready" });
+      s.advance((r === 0 ? FIRST : GO_DELAY_MS) + 1000);
+      for (const id of ["a", "b", "c"]) s.send(id, { t: "tap", index: TARGET(r) });
+      s.advance(BETWEEN_MS);
+    }
+    s.send("a", { t: "again" });
+    s.send("a", { t: "start", theme: "space", mode: "normal", style: "grid" });
+    expect(s.last("c", "building")).toMatchObject({ theme: "space", style: "grid" });
   });
 });
